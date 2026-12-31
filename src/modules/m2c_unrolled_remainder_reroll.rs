@@ -657,6 +657,7 @@ struct Eval<'a> {
     effects: Vec<Effect>,
     /// Temporaries whose value may no longer be what it was when bound: using one refuses the loop.
     stale: BTreeSet<String>,
+    literal: bool,
 }
 
 pub(super) fn number(e: &Ex) -> Option<i64> {
@@ -884,7 +885,8 @@ impl Eval<'_> {
                         }
                         if op != "=" && self.steps.contains_key(v) {
                             // The walk itself: a step inside the round moves where the next access reads.
-                            let k = number(rhs)?.checked_mul(element(&self.pointee(v))?)?;
+                            let size = if self.literal { 1 } else { element(&self.pointee(v))? };
+                            let k = number(rhs)?.checked_mul(size)?;
                             let Some(Ex::Addr { off, .. }) = self.values.get_mut(v) else {
                                 return None;
                             };
@@ -1027,6 +1029,10 @@ struct Loop<'a> {
     /// The four-copy loop and what is set ahead of it.
     four: Vec<&'a Stmt>,
     four_setup: Vec<&'a Stmt>,
+    /// Where the unrolled loop stops when it compares a pointer instead of the counter, and how far that moves a round.
+    bound: Option<(Ex, i64)>,
+    /// The remainder's `+=` on a typed pointer counts bytes (see `advance`).
+    literal: bool,
 }
 
 /// Bytes per element of a pointee.
@@ -1131,8 +1137,9 @@ fn effects_of(stmts: &[&Stmt]) -> (usize, usize) {
     (stores, calls)
 }
 
-/// How far, in bytes, the statements move each variable from where it stood.
-fn advance(function: &Function, stmts: &[&Stmt]) -> BTreeMap<String, i64> {
+/// How far, in bytes, the statements move each variable from where it stood. `literal`: a `+=` on a typed pointer
+/// counts bytes, which is what m2c often writes (`s32 *p; p += 4;` for a step of one word).
+fn advance(function: &Function, stmts: &[&Stmt], literal: bool) -> BTreeMap<String, i64> {
     fn size(function: &Function, e: &Ex) -> Option<i64> {
         match e {
             Ex::Cast(t, _) => pointee_of(t).map_or(Some(1), element),
@@ -1167,7 +1174,8 @@ fn advance(function: &Function, stmts: &[&Stmt]) -> BTreeMap<String, i64> {
                 None => at.remove(v),
             };
         } else if let (true, Some(k)) = (op == "+=", number(rhs)) {
-            let bytes = k * function.types.get(v).and_then(|t| pointee_of(t)).and_then(element).unwrap_or(1);
+            let size = function.types.get(v).and_then(|t| pointee_of(t)).and_then(element).filter(|_| !literal);
+            let bytes = k * size.unwrap_or(1);
             at.entry(v.clone()).or_insert_with(|| (v.clone(), 0)).1 += bytes;
         }
     }
@@ -1175,7 +1183,7 @@ fn advance(function: &Function, stmts: &[&Stmt]) -> BTreeMap<String, i64> {
 }
 
 /// The walking pointers of one round: stepped by a constant outside any `if`, and pointers or read through.
-fn walk_steps(function: &Function, stmts: &[&Stmt]) -> Option<BTreeMap<String, i64>> {
+fn walk_steps(function: &Function, stmts: &[&Stmt], literal: bool) -> Option<BTreeMap<String, i64>> {
     let mut out: BTreeMap<String, i64> = BTreeMap::new();
     for s in stmts {
         if let Kind::Expr(Ex::Assign(op, lhs, rhs)) = &s.kind {
@@ -1214,7 +1222,10 @@ fn walk_steps(function: &Function, stmts: &[&Stmt]) -> Option<BTreeMap<String, i
             && (addresses.contains(v) || function.types.get(v).is_some_and(|t| t.ends_with('*')))
     });
     for (v, k) in out.iter_mut() {
-        let size = function.types.get(v).and_then(|t| pointee_of(t)).map_or(Some(1), element)?;
+        let size = match function.types.get(v).and_then(|t| pointee_of(t)) {
+            Some(t) if !literal => element(t)?,
+            _ => 1,
+        };
         *k = k.checked_mul(size)?;
     }
     Some(out)
@@ -1375,7 +1386,7 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
         writes == 1 && all == 1
     };
     let (counter, count) = [(a, b), (b, a)].into_iter().find_map(|(c, n)| match plain(c) {
-        Ex::Id(v) if steps_by(&unit, v, 1) && steps_by(&four, v, 4) => Some((v.clone(), (**n).clone())),
+        Ex::Id(v) if steps_by(&unit, v, 1) => Some((v.clone(), (**n).clone())),
         _ => None,
     })?;
     let is_counter = |e: &Ex| matches!(plain(e), Ex::Id(v) if *v == counter);
@@ -1397,21 +1408,50 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
     let Ex::Bin(ne, p, q) = more else {
         return None;
     };
-    if ne != "!=" || !(is_counter(p) && plain(q) == plain(&count) || is_counter(q) && plain(p) == plain(&count)) {
+    if ne != "!=" {
         return None;
     }
-    // The same work four times over.
+    // The same work four times over, and each pointer of the remainder loop (by this name or the unrolled loop's own)
+    // moved four times as far.
     let (stores, calls) = effects_of(&unit);
     if effects_of(&four) != (stores * 4, calls * 4) {
         return None;
     }
-    let one = advance(function, &unit);
-    let many = advance(function, &four);
-    let walked: BTreeSet<&String> = one.keys().chain(many.keys()).filter(|v| **v != counter).collect();
-    if walked.iter().any(|v| one.get(*v).map(|k| k * 4) != many.get(*v).copied()) {
+    // Read the pointers' `+=` as C does; where only m2c's byte reading makes the two loops agree, take that.
+    let (literal, many) = [(false, false), (true, false), (true, true)].into_iter().find_map(|(first, second)| {
+        let mut one = advance(function, &unit, first);
+        let mut many = advance(function, &four, second);
+        one.remove(&counter);
+        many.remove(&counter);
+        let mut fourfold: Vec<i64> = one.values().map(|k| k * 4).collect();
+        let mut walked: Vec<i64> = many.values().copied().collect();
+        fourfold.sort_unstable();
+        walked.sort_unstable();
+        (fourfold == walked && !one.keys().any(|v| many.get(v).is_some_and(|k| *k != one[v] * 4)))
+            .then_some((first, many))
+    })?;
+    // The unrolled loop stops at the count: by the counter, or by a pointer reaching the element the count names.
+    let is_count = |e: &Ex| plain(e) == plain(&count);
+    let by_counter = steps_by(&four, &counter, 4);
+    let stops = if by_counter {
+        is_counter(p) && is_count(q) || is_counter(q) && is_count(p)
+    } else {
+        !assigned(&four).contains(&counter) && !assigned(&four_setup).contains(&counter)
+    };
+    if !stops {
         return None;
     }
-    let mut steps = walk_steps(function, &unit)?;
+    let bound = if by_counter {
+        None
+    } else {
+        let walker = |e: &Ex| matches!(plain(e), Ex::Id(v) if many.contains_key(v));
+        let (at, to) = if walker(p) { (p, q) } else if walker(q) { (q, p) } else { return None };
+        let Ex::Id(w) = plain(at) else {
+            return None;
+        };
+        Some(((**to).clone(), many[w]))
+    };
+    let mut steps = walk_steps(function, &unit, literal)?;
     steps.remove(&counter);
     Some(Loop {
         counter,
@@ -1426,6 +1466,8 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
         body: (!rotated).then_some(inner.as_slice()),
         four,
         four_setup,
+        bound,
+        literal,
     })
 }
 
@@ -1575,6 +1617,84 @@ fn counted(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> bool {
         && positive(function, path, &found.count)
 }
 
+/// Whether the pointer the unrolled loop stops at is the walk's start plus the count, at the walk's own stride.
+fn ends_at_count(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> bool {
+    let Some((end, stride)) = &found.bound else {
+        return true;
+    };
+    let ahead: Vec<&Ex> = found
+        .four_setup
+        .iter()
+        .chain(&found.setup)
+        .filter_map(|s| expressions(s))
+        .collect();
+    let value_of = |name: &str| {
+        ahead
+            .iter()
+            .find_map(|e| match e {
+                Ex::Assign(_, l, r) if **l == Ex::Id(name.to_string()) => Some(r.as_ref()),
+                _ => None,
+            })
+            .or_else(|| last_set(path, name))
+    };
+    let mut end: &Ex = plain(end);
+    if let Ex::Id(v) = end {
+        if let Some(value) = value_of(v) {
+            end = plain(value);
+        }
+    }
+    let size = |e: &Ex| match e {
+        Ex::Cast(t, _) => pointee_of(t).map_or(Some(1), element),
+        Ex::Id(v) => function.types.get(v).and_then(|t| pointee_of(t)).map_or(Some(1), element),
+        _ => Some(1),
+    };
+    let times = |e: &Ex| -> Option<i64> {
+        match plain(e) {
+            x if x == plain(&found.count) => Some(1),
+            Ex::Bin(op, n, k) if op == "*" && plain(n) == plain(&found.count) => number(k),
+            Ex::Bin(op, n, k) if op == "<<" && plain(n) == plain(&found.count) => number(k).map(|k| 1 << k),
+            _ => None,
+        }
+    };
+    // The walk starts where a set-up put it: `base`, or `base + 0`.
+    let starts = |base: &Ex| {
+        let mut inner = found.round.clone();
+        inner.extend(found.four.iter());
+        let moved = assigned(&inner);
+        let mut names = Vec::new();
+        visit(base, &mut |x| {
+            if let Ex::Id(v) = x {
+                names.push(v.clone());
+            }
+        });
+        if names.iter().any(|v| moved.contains(v) || function.addressed.contains(v)) {
+            return false;
+        }
+        let zero = |e: &Ex| matches!(e, Ex::Bin(op, a, b) if op == "*" && (number(a) == Some(0) || number(b) == Some(0))) || number(e) == Some(0);
+        advance(function, &found.round, found.literal).keys().any(|w| {
+            value_of(w).is_some_and(|at| match plain(at) {
+                Ex::Bin(op, a, b) if op == "+" && zero(b) => plain(a) == plain(base),
+                Ex::Un(amp, a) if amp == "&" => {
+                    matches!(a.as_ref(), Ex::Index(x, i) if number(i) == Some(0) && plain(x) == plain(base))
+                }
+                at => at == plain(base),
+            })
+        })
+    };
+    match end {
+        Ex::Bin(op, a, b) if op == "+" => [(a, b), (b, a)].into_iter().any(|(n, base)| {
+            times(n).zip(size(base)).is_some_and(|(k, s)| k * s == *stride / 4) && starts(base)
+        }),
+        Ex::Un(amp, a) if amp == "&" => match a.as_ref() {
+            Ex::Index(base, n) => {
+                times(n).zip(size(base)).is_some_and(|(k, s)| k * s == *stride / 4) && starts(base)
+            }
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 /// `R = N & 3` where the pair's set-up says which number the remainder runs to.
 fn remainder_of(path: &[Frame<'_>], found: &Loop<'_>) -> bool {
     let block = path.last().map(|f| &f.block[f.at].kind);
@@ -1585,7 +1705,13 @@ fn remainder_of(path: &[Frame<'_>], found: &Loop<'_>) -> bool {
         Ex::Bin(op, a, b) if op == "!=" && number(b) == Some(0) => a.as_ref(),
         other => other,
     };
-    let masked = |e: &Ex| matches!(plain(e), Ex::Bin(a, n, m) if a == "&" && number(m) == Some(3) && plain(n) == plain(&found.count));
+    // `N`, or what N was just set to (`n = k - 1; r = (k - 1) & 3`).
+    let named = match plain(&found.count) {
+        Ex::Id(v) => last_set(path, v),
+        _ => None,
+    };
+    let same = |n: &Ex| plain(n) == plain(&found.count) || named.is_some_and(|v| plain(v) == plain(n));
+    let masked = |e: &Ex| matches!(plain(e), Ex::Bin(a, n, m) if a == "&" && number(m) == Some(3) && same(n));
     let value = match plain(chosen) {
         Ex::Id(r) => {
             if then.iter().any(|s| matches!(&s.kind, Kind::Expr(Ex::Assign(_, l, _)) if **l == Ex::Id(r.clone()))) {
@@ -1663,7 +1789,10 @@ fn find_loops<'a>(function: &'a Function, path: &mut Vec<Frame<'a>>, stmts: &'a 
         let s = &stmts[k];
         path.push(Frame { block: stmts, at: k, parent });
         if let Some(mut found) = remainder_loop(function, stmts, k, tail) {
-            if counted(function, path, &found) && (found.body.is_none() || remainder_of(path, &found)) {
+            if counted(function, path, &found)
+                && (found.body.is_none() || remainder_of(path, &found))
+                && ends_at_count(function, path, &found)
+            {
                 let took_all = found.end != s.end;
                 if let Some(p) = parent {
                     widen(function, &mut found, p);
@@ -1738,7 +1867,7 @@ fn walking(
                     || ahead.contains(v) && !(behind.contains(v) || many.contains(v))
                     || behind.contains(v) && !(ahead.contains(v) || one.contains(v)))
         };
-        if one.iter().chain(&many).chain(&ahead).chain(&behind).any(odd) {
+        if found.bound.is_some() && read.contains(counter) || one.iter().chain(&many).chain(&ahead).chain(&behind).any(odd) {
             continue;
         }
         let (from, to) = (found.start, found.end);
@@ -1758,12 +1887,26 @@ fn walking(
         let names = Names { index: counter.to_string(), pointers: BTreeMap::new() };
         new.push_str(&format!("for ({counter} = 0; {counter} < {}; {counter}++) {{\n", print(&found.count, &names)));
         let mut stepped = false;
+        let mut whole = true;
         for s in body {
             if matches!(&s.kind, Kind::Expr(Ex::Assign(_, l, _)) if **l == Ex::Id(counter.to_string())) {
                 stepped = true;
                 continue;
             }
             let mut text = moved_text(source, opening + s.start, opening + s.end, &deeper);
+            if found.literal {
+                if let Kind::Expr(Ex::Assign(op, l, r)) = &s.kind {
+                    if let (true, Ex::Id(v), Some(k)) = (op == "+=", l.as_ref(), number(r)) {
+                        let size = function.types.get(v).and_then(|t| pointee_of(t)).and_then(element);
+                        if let Some(size) = size.filter(|size| *size > 1 && found.steps.contains_key(v)) {
+                            if k % size != 0 {
+                                whole = false;
+                            }
+                            text = format!("{v} += {};", k / size);
+                        }
+                    }
+                }
+            }
             if stepped {
                 // The counter now steps after the body: what followed the step reads one more.
                 let chars: Vec<char> = text.chars().collect();
@@ -1781,7 +1924,9 @@ fn walking(
         if found.guard.is_some() {
             new.push_str(&format!("\n{indent}}}"));
         }
-        edits.push((opening + from, opening + to, cs(&new)));
+        if whole {
+            edits.push((opening + from, opening + to, cs(&new)));
+        }
     }
     if edits.is_empty() {
         return None;
@@ -2165,6 +2310,7 @@ fn rewrite(
             stepped: false,
             effects: Vec::new(),
             stale: BTreeSet::new(),
+            literal: found.literal,
         };
         // A pointer set up ahead of the pair walks from where it stands.
         for (name, step) in &found.steps {
@@ -2460,6 +2606,48 @@ loop_4:
     }
 
     #[test]
+    fn a_step_m2c_counted_in_bytes_is_told_by_the_unrolled_loop() {
+        // `s32 *p; p += 4;` for one word, the unrolled loop moving a byte pointer by 16.
+        let src = "void f(s32 count, s32 to, s32 value) {
+    s32 temp_t0;
+    s32 var_v0;
+    s32 *var_v1;
+    u8 *var_v1_2;
+
+    var_v0 = 0;
+    if (count > 0) {
+        temp_t0 = count & 3;
+        if (temp_t0 != 0) {
+            var_v1 = to + (0 * 4);
+            do {
+                var_v0 += 1;
+                *var_v1 = value;
+                var_v1 += 4;
+            } while (temp_t0 != var_v0);
+            if (var_v0 != count) {
+                goto block_5;
+            }
+        } else {
+block_5:
+            var_v1_2 = to + (var_v0 * 4);
+            do {
+                var_v1_2 += 0x10;
+                M2C_FIELD(var_v1_2, s32 *, -0x10) = value;
+                M2C_FIELD(var_v1_2, s32 *, -0xC) = value;
+                M2C_FIELD(var_v1_2, s32 *, -8) = value;
+                M2C_FIELD(var_v1_2, s32 *, -4) = value;
+            } while (var_v1_2 != ((count * 4) + to));
+        }
+    }
+}
+";
+        let children = run(src, "f");
+        assert!(children[0].contains("[i] = value;") && !children[0].contains("i * "), "{}", children[0]);
+        let walk = children.last().unwrap();
+        assert!(walk.contains("*var_v1 = value;\n        var_v1 += 1;"), "{walk}");
+    }
+
+    #[test]
     fn a_return_after_the_goto_is_an_else_at_the_end_of_the_function() {
         let src = COPY
             .replace("                goto loop_4;\n            }\n        } else {\n            do {", "                goto loop_4;\n            }\n            return;\n        }\n            do {");
@@ -2503,6 +2691,25 @@ loop_4:
             let src = COPY.replace(from, to);
             assert_ne!(src, COPY, "{from}");
             assert!(run(&src, "f").is_empty(), "{to}: {}", child(&src));
+        }
+    }
+
+    #[test]
+    fn an_unrolled_loop_may_stop_at_a_pointer_of_its_own() {
+        let src = COPY
+            .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    u8 *var_a2;\n")
+            .replace("        } else {\n            do {\nloop_4:\n                var_v0 += 4;\n", "        } else {\nloop_4:\n            var_a2 = to + var_v0;\n            do {\n")
+            .replace("                M2C_FIELD(var_a0, u8 *, 0) =", "                M2C_FIELD(var_a2, u8 *, 0) =")
+            .replace("                var_a0 += 4;\n", "                var_a2 += 4;\n")
+            .replace("M2C_FIELD(var_a0, u8 *, -3)", "M2C_FIELD(var_a2, u8 *, -3)")
+            .replace("M2C_FIELD(var_a0, u8 *, -2)", "M2C_FIELD(var_a2, u8 *, -2)")
+            .replace("M2C_FIELD(var_a0, u8 *, -1) = (u8) M2C_FIELD(var_a1, u8 *, -1)", "M2C_FIELD(var_a2, u8 *, -1) = (u8) M2C_FIELD(var_a1, u8 *, -1)")
+            .replace("} while (var_v0 != count);", "} while (var_a2 != (count + to));");
+        assert_eq!(run(&src, "f").len(), 2, "{src}\n{}", child(&src));
+        // short of the count, or at another stride
+        for end in ["(count - 1 + to)", "((count * 2) + to)", "(count + from2)"] {
+            let other = src.replace("(count + to)", end);
+            assert!(run(&other, "f").is_empty(), "{end}: {}", child(&other));
         }
     }
 
