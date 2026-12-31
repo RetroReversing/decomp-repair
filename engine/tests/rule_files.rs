@@ -4305,3 +4305,6 @@ fn the_trailing_arguments_of_a_volatile_array_are_staged() {
     let got = applied("volatile_element_trailing_args_staged", source, asm);
     assert!(got.iter().any(|c| c.1.contains("s32 arg_1 = gQueue[i + 1];")), "{got:?}");
 }
+
+#[path = "cases/preprocessing_context.rs"]
+mod preprocessing_context;

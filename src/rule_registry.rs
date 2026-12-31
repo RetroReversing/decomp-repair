@@ -16,7 +16,15 @@ fn text<'a>(ctx: &'a Context, key: &str) -> &'a str {
 /// and `name`, and `asm` and `header` when it has them (an absent one is empty, as the Python registry passed it).
 fn run(repair: &Repair, ctx: &Context) -> Result<Vec<Value>, RunError> {
     let rule = RuleContext { source: text(ctx, "source"), name: text(ctx, "name"), asm: text(ctx, "asm"), header: text(ctx, "header") };
-    let children = rule_files::run(&repair.module, &rule).ok_or_else(|| RunError::Unknown(repair.module.clone()))?;
+    // A missing/wrongly typed fact is unknown, never an explicitly empty preprocessing context.
+    // Registry flags are argv strings; validating every item prevents dropping an unrecognised input.
+    let flags = match ctx.get("flags") {
+        Some(Value::List(items)) => items.iter().map(Value::as_str).collect::<Option<Vec<_>>>().map(|items| items.join(" ")),
+        _ => None,
+    };
+    let fact = |key| ctx.get(key).and_then(Value::as_str);
+    let children = rule_files::run_with_context(&repair.module, &rule, fact("header"), flags.as_deref(), fact("preprocessing"))
+        .ok_or_else(|| RunError::Unknown(repair.module.clone()))?;
     Ok(children.into_iter().map(|(family, source)| Value::Tuple(vec![Value::str(family), Value::str(source)])).collect())
 }
 

@@ -722,6 +722,9 @@ fn nearest_problems(spec: &Json, compiled: &Regex) -> (Vec<String>, Vec<String>)
 
 fn guard_problems(guard: &Json, compiled: &Regex) -> Option<Vec<String>> {
     let k = keys(guard);
+    if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["macro_free_context"]) {
+        return Some(if matches!(guard.get("macro_free_context"), Some(Json::Bool(true))) { vec![] } else { vec!["\"macro_free_context\" is true".into()] });
+    }
     if matches!(guard, Json::Object(_)) && k == BTreeSet::from(["group_equals_any"]) {
         let spec = guard.get("group_equals_any").unwrap();
         let bad = || Some(vec!["\"group_equals_any\" is {\"group\": g, \"of\": [g, ...]} with groups the pattern has".to_string()]);
@@ -1201,9 +1204,15 @@ impl Rule {
 
     /// `[(family, source)]` for one function: what `variants` of a module returns.
     pub fn apply(&self, source: &str, name: &str, asm: &str, header: &str) -> Vec<(String, String)> {
+        self.apply_with_context(source, name, asm, Some(header), None, None)
+    }
+
+    /// Complete explicit preprocessing inputs; missing facts cannot satisfy `macro_free_context`.
+    pub fn apply_with_context(&self, source: &str, name: &str, asm: &str, header: Option<&str>, flags: Option<&str>, preprocessing: Option<&str>) -> Vec<(String, String)> {
         let c = |s: &str| s.chars().collect::<Vec<char>>();
+        let header = header.map(c);
         let once = |source: &str| -> Vec<(String, String)> {
-            rules::apply(&self.spec, &c(source), &c(name), &c(asm), &c(header))
+            rules::apply_with_context(&self.spec, &c(source), &c(name), &c(asm), header.as_deref(), flags, preprocessing)
                 .unwrap_or_default()
                 .into_iter()
                 .map(|(family, text)| (family, text.into_iter().collect()))
@@ -1334,6 +1343,9 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
                     if let Some(spec) = g.get("never_read_after").filter(|spec| matches!(spec, Json::Object(_))) {
                         let group = spec.get("group").and_then(Json::as_str).unwrap_or("").to_string();
                         return Guard { group, unread: true, until_return: true, ..Guard::default() };
+                    }
+                    if matches!(g.get("macro_free_context"), Some(Json::Bool(true))) {
+                        return Guard { macro_free_context: true, ..Guard::default() };
                     }
                     if let Some(group) = g.get("never_read_after").and_then(Json::as_str) {
                         return Guard { group: group.to_string(), unread: true, ..Guard::default() };
@@ -1542,8 +1554,13 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
     if !gate.is_empty() || asks_address || spec_sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some())) {
         needs.push("asm".into());
     }
-    if prepend.is_some() || spec_sites.iter().any(|s| s.row_table.is_some() || s.declare_above.is_some()) {
+    let context_guard = spec_sites.iter().any(|s| s.guards.iter().any(|g| g.macro_free_context));
+    if prepend.is_some() || context_guard || spec_sites.iter().any(|s| s.row_table.is_some() || s.declare_above.is_some()) {
         needs.push("header".into());
+    }
+    if context_guard {
+        needs.push("flags".into());
+        needs.push("preprocessing".into());
     }
     let order = match rule.get("order") {
         Some(Json::Int(n)) => *n as i128,
@@ -1899,6 +1916,12 @@ pub fn repairs() -> Vec<RuleRepair> {
 pub fn run(module: &str, ctx: &RuleContext) -> Option<Vec<(String, String)>> {
     let (loaded, at) = find(module.strip_prefix(PREFIX)?)?;
     Some(loaded.rules[at].apply(ctx.source, ctx.name, ctx.asm, ctx.header))
+}
+
+/// As `run`, with complete explicit preprocessing inputs. Existing `run` remains fail closed for context guards.
+pub fn run_with_context(module: &str, ctx: &RuleContext, header: Option<&str>, flags: Option<&str>, preprocessing: Option<&str>) -> Option<Vec<(String, String)>> {
+    let (loaded, at) = find(module.strip_prefix(PREFIX)?)?;
+    Some(loaded.rules[at].apply_with_context(ctx.source, ctx.name, ctx.asm, header, flags, preprocessing))
 }
 
 /// The listing `decomprepair rules list` prints.
