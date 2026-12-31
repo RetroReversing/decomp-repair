@@ -30,7 +30,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let mut slots: Vec<(String, usize, Vec<usize>)> = vec![];
     for m in re(r"(?<![\w.>])([A-Za-z_]\w*)\s*\(").find_all(body) {
         let callee: String = body[m[2].unwrap()..m[3].unwrap()].iter().collect();
-        if ["if", "while", "for", "switch", "return", "sizeof"].contains(&callee.as_str()) {
+        if ["if", "while", "for", "switch", "return", "sizeof"].contains(&callee.as_str()) || callee.starts_with("M2C_") {
             continue;
         }
         let open = m[1].unwrap() - 1;
@@ -53,7 +53,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     }
     // the first statement: after the declarations
     let declaration = re_m(r"^[ \t]*[A-Za-z_]\w*[ \t]+\**[ \t]*[A-Za-z_]\w*[ \t]*(?:\[[^\];]*\])?[ \t]*;[ \t]*\n");
-    let after = declaration.find_all(body).iter().filter(|m| !body[m[0].unwrap()..m[1].unwrap()].iter().collect::<String>().trim_start().starts_with("return")).map(|m| m[1].unwrap()).last();
+    let after = declaration.find_all(body).iter().filter(|m| {
+        // `goto done;` and `return x;` read as declarations: the zero set after one would never run
+        let line = body[m[0].unwrap()..m[1].unwrap()].iter().collect::<String>();
+        !["return", "goto"].contains(&line.split_whitespace().next().unwrap_or(""))
+    }).map(|m| m[1].unwrap()).last();
     let after = part.opening + after.unwrap_or(2);
     let mut out = vec![];
     for (_, _, sites) in slots.into_iter().take(8) {
@@ -79,6 +83,14 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_macros_offset_is_no_argument_and_a_goto_is_no_declaration() {
+        assert!(variants(&cs("void f(s32 a) {\n    s32 i;\n\n    i = M2C_FIELD(a, s32 *, 0);\n}\n"), &cs("f")).is_empty());
+        let out = variants(&cs("void f(s32 a) {\n    s32 i;\n\n    if (a) {\n        goto end;\n    }\n    g(0);\nend:\n    return;\n}\n"), &cs("f"));
+        let text: String = out[0].1.iter().collect();
+        assert!(text.contains("s32 i;\n    zero = 0;\n"), "{text}");
+    }
 
     #[test]
     fn the_zero_is_set_first() {

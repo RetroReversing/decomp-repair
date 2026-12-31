@@ -122,6 +122,10 @@ fn dispatch_budget() -> u64 {
 /// list. Python iterates a string, so the repair saw one flag per character; the same list is given here, where the arms read a list
 /// and would otherwise decline the call.
 pub fn dispatch_coerced(name: &str, parts: &[&str]) -> Option<String> {
+    crate::modules::same_values::filter(name, parts, asked(name, parts))
+}
+
+fn asked(name: &str, parts: &[&str]) -> Option<String> {
     if let Some(at) = name.strip_suffix(".variants").and_then(crate::registry::flags_position) {
         if let Some(text) = parts.get(at).and_then(|p| p.strip_prefix("u:")) {
             let chars = crate::ffi::unescape_raw(text);

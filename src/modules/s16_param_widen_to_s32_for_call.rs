@@ -23,6 +23,14 @@ fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
+/// Whether the word at `at` stands between a declaration's brackets: a `typedef s16 M2C_UNK16;` or a struct field
+/// widened with the parameter is another layout and another program.
+fn in_prototype(clean: &[char], at: usize) -> bool {
+    let from = clean[..at].iter().rposition(|&c| matches!(c, ';' | '{' | '}')).map_or(0, |k| k + 1);
+    let open = clean[from..at].iter().filter(|&&c| c == '(').count() > clean[from..at].iter().filter(|&&c| c == ')').count();
+    open && !to_string(&clean[from..at]).split_whitespace().any(|w| w == "typedef" || w == "#define")
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -49,6 +57,9 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         // Also widen any `s16` in extern callee prototypes before the function.
         let proto_pat = re(r"\bs16\b");
         for pm in finditer(&proto_pat, clean, 0, sig_start) {
+            if !in_prototype(clean, pm[0].unwrap()) {
+                continue;
+            }
             edits.push((pm[0].unwrap(), pm[1].unwrap(), cs("s32")));
         }
         edits.sort_by_key(|e| e.0);
@@ -83,5 +94,17 @@ mod tests {
             let s = to_string(t);
             s.contains("void callee(void *, s32);") && s.contains("s32 func(void *arg0, s32 arg1)")
         }));
+    }
+
+    #[test]
+    fn a_typedef_and_a_field_stay_narrow() {
+        let src = cs(
+            "typedef s16 M2C_UNK16;\nstruct R { s16 half; };\nvoid callee(void *, s16);\ns32 func(void *arg0, s16 arg1) {\n    callee(arg0, arg1);\n    return 1;\n}\n",
+        );
+        let res = variants(&src, &cs("func"));
+        assert!(res.iter().all(|(_, t)| {
+            let s = to_string(t);
+            s.contains("typedef s16 M2C_UNK16;") && s.contains("s16 half;") && s.contains("void callee(void *, s32);")
+        }) && !res.is_empty());
     }
 }

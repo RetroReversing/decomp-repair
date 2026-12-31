@@ -39,7 +39,17 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         if opening != j && body[opening].stripped() != ['{'] {
             continue;
         }
-        let Some(closing) = block_end(&body, opening) else { continue };
+        let Some(mut closing) = block_end(&body, opening) else { continue };
+        // `} else {` closes the arm: what the other arm reads is read outside it
+        let mut depth = 0i32;
+        for (k, l) in body.iter().enumerate().take(closing).skip(opening) {
+            let text = l.stripped();
+            if depth == 1 && text.first() == Some(&'}') {
+                closing = k;
+                break;
+            }
+            depth += text.iter().filter(|&&c| c == '{').count() as i32 - text.iter().filter(|&&c| c == '}').count() as i32;
+        }
         if mentions(test, &t) || call.search(&test[3..], 0).is_some() {
             continue;
         }
@@ -100,5 +110,7 @@ mod audit14_tests {
         assert!(variants(&cs(src), &cs("f")).is_empty());
         assert!(!variants(&cs(&src.replace("return v;", "return c;")), &cs("f")).is_empty());
         assert!(variants(&cs(&src.replace("return v;", "return c;").replace("c > 0", "c++ > 0")), &cs("f")).is_empty());
+        let other = "s32 f(s32 c) {\n    s32 v;\n\n    v = -c;\n    if (c > 0) {\n        g(v);\n    } else {\n        g(v * v);\n    }\n    return c;\n}\n";
+        assert!(variants(&cs(other), &cs("f")).is_empty());
     }
 }
