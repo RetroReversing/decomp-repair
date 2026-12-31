@@ -1,0 +1,121 @@
+{
+  "schema": 1,
+  "id": "comma_array_vector_subtract",
+  "description": "Extend the existing comma midpoint/distance-vector family to three adjacent float-array component subtractions in x/y/z order: d[0]=a[0]-b[0]; d[1]=a[1]-b[1]; d[2]=a[2]-b[2]; becomes one comma expression with the same three assignments and order. Accept explicitly declared float[3]/f32[3] arrays or a source-defined three-float typedef, plain vector declarations, distinct destination/source names and a preceding statement/block boundary. Reject visible volatile arrays, in-body directives, effectful/mixed/indexed source shapes, and unbraced control prefixes. No new variable, pointer, padding, arithmetic reassociation or component reorder. One IDO7.1 -O2 -mips1 N64 range routine improved60 to0 by only these two separator changes. This is a candidate generator for exact judging, not a general refactoring guarantee about unknown headers/macros or aliases. Keep the original midpoint rule and its required sites unchanged.",
+  "families": [
+    "m2c_comma_midpoint_distance_frame_vector"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 64,
+  "gate": [
+    {
+      "asm_has": [
+        "swc1"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "(?P<typedef>\\btypedef[ \\t]+(?:f32|float)[ \\t]+(?P<vector_type>@IDENT@)[ \\t]*\\[[ \\t]*3[ \\t]*\\][ \\t]*;)",
+      "replace": "{typedef}",
+      "present": true
+    },
+    {
+      "match": "(?P<prefix>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<x>(?P<dst>@IDENT@)\\[0\\]\\s*=\\s*(?P<left>@IDENT@)\\[0\\]\\s*-\\s*(?P<right>@IDENT@)\\[0\\]);(?P<gap1>\\s+)(?P<y>(?P=dst)\\[1\\]\\s*=\\s*(?P=left)\\[1\\]\\s*-\\s*(?P=right)\\[1\\]);(?P<gap2>\\s+)(?P<z>(?P=dst)\\[2\\]\\s*=\\s*(?P=left)\\[2\\]\\s*-\\s*(?P=right)\\[2\\]);",
+      "where": [
+        {
+          "declared_as": {
+            "group": "dst",
+            "type": "(?:f32|float) \\[3\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "left",
+            "type": "(?:f32|float) \\[3\\]"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "right",
+            "type": "(?:f32|float) \\[3\\]"
+          }
+        },
+        {
+          "not_volatile": "dst"
+        },
+        {
+          "not_volatile": "left"
+        },
+        {
+          "not_volatile": "right"
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "left",
+              "right"
+            ]
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*#|\\b(?:goto|asm|__asm|__asm__)\\b"
+          }
+        }
+      ],
+      "replace": "{prefix}{lead}{x},{gap1}{y},{gap2}{z};"
+    },
+    {
+      "match": "(?P<prefix>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<x>(?P<dst>@IDENT@)\\[0\\]\\s*=\\s*(?P<left>@IDENT@)\\[0\\]\\s*-\\s*(?P<right>@IDENT@)\\[0\\]);(?P<gap1>\\s+)(?P<y>(?P=dst)\\[1\\]\\s*=\\s*(?P=left)\\[1\\]\\s*-\\s*(?P=right)\\[1\\]);(?P<gap2>\\s+)(?P<z>(?P=dst)\\[2\\]\\s*=\\s*(?P=left)\\[2\\]\\s*-\\s*(?P=right)\\[2\\]);",
+      "where": [
+        {
+          "body_through": {
+            "has": "^[ \\t]*{same:vector_type}[ \\t]+(?=[^;\\n]*\\b{dst}\\b)[A-Za-z0-9_, \\t]+;"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{same:vector_type}[ \\t]+(?=[^;\\n]*\\b{left}\\b)[A-Za-z0-9_, \\t]+;"
+          }
+        },
+        {
+          "body_through": {
+            "has": "^[ \\t]*{same:vector_type}[ \\t]+(?=[^;\\n]*\\b{right}\\b)[A-Za-z0-9_, \\t]+;"
+          }
+        },
+        {
+          "not_volatile": "dst"
+        },
+        {
+          "not_volatile": "left"
+        },
+        {
+          "not_volatile": "right"
+        },
+        {
+          "group_differs": {
+            "group": "dst",
+            "from": [
+              "left",
+              "right"
+            ]
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*#|\\b(?:goto|asm|__asm|__asm__)\\b"
+          }
+        }
+      ],
+      "replace": "{prefix}{lead}{x},{gap1}{y},{gap2}{z};"
+    }
+  ],
+  "children": {
+    "all": "m2c_comma_midpoint_distance_frame_vector"
+  }
+}
