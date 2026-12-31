@@ -57,6 +57,14 @@ fn sinks(lines: &[&str], clean: &[&str], out: &mut Vec<(Vec<char>, Vec<char>)>, 
         if !is_ident(lhs) || !(rhs.chars().all(|c| c.is_ascii_hexdigit() || c == 'x' || c == '-') || is_ident(rhs)) {
             continue;
         }
+        // every other way to the label must have set the value already: a later `goto` makes it a loop head, where the
+        // assignment would start the counter again on every pass
+        let jump = format!("goto {label};");
+        let same = format!("{lhs} =");
+        let had = |g: usize| clean[..g].iter().rev().map(|l| l.trim()).find(|l| l.starts_with(&same)) == Some(t);
+        if clean.iter().enumerate().any(|(g, l)| l.contains(&jump) && (g > i || !had(g))) {
+            continue;
+        }
         let indent: String = lines.get(i + 2).unwrap_or(&lines[i]).chars().take_while(|c| c.is_whitespace()).collect();
         let mut all: Vec<String> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
@@ -258,6 +266,14 @@ mod tests {
         let t = texts(src, SINK);
         assert_eq!(t.len(), 1, "{}", t.join("\n--\n"));
         assert!(t[0].contains("    } else {\njoin:\n        k = 0;\n        h(k);\n"), "{}", t[0]);
+    }
+
+    #[test]
+    fn a_loop_head_keeps_its_start_outside() {
+        let src = "void f(s32 a) {\n    s32 k;\n    k = 0;\njoin:\n    k += 1;\n    if (k < a) goto join;\n}\n";
+        assert!(texts(src, SINK).is_empty());
+        let other = "void f(s32 a) {\n    s32 k;\n    if (a) {\n        k = 1;\n        goto join;\n    }\n    k = 0;\njoin:\n    h(k);\n}\n";
+        assert!(texts(other, SINK).is_empty());
     }
 
     #[test]

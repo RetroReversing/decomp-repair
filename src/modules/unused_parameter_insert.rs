@@ -86,6 +86,8 @@ fn arm_live_in(code: &[(Text, Vec<Text>)]) -> BTreeSet<usize> {
 fn live_in_arguments(asm: &[char]) -> BTreeSet<usize> {
     let register = re(r"\$(?:a([0-3])\b|([4-7])\b)");
     let (mut live, mut written) = (BTreeSet::new(), BTreeSet::new());
+    // registers saved to their home slots, by the slot: a later load of one reads the argument after all
+    let mut homed: Vec<(Vec<char>, usize)> = vec![];
     let mut last = false;
     for (op, args) in instructions(asm) {
         let op: String = op.iter().collect();
@@ -95,7 +97,18 @@ fn live_in_arguments(asm: &[char]) -> BTreeSet<usize> {
         // the first operand is written, except by stores, branches, moves to a coprocessor and hi/lo arithmetic
         let reads_first = store || branch || matches!(op.as_str(), "mtc1" | "dmtc1" | "ctc1" | "mtc0" | "mult" | "multu" | "dmult" | "dmultu" | "mthi" | "mtlo");
         for (i, arg) in args.iter().enumerate() {
-            if (i == 0 && !reads_first) || (i == 0 && home) {
+            if i == 0 && home {
+                for m in finditer(&register, arg, 0, arg.len()) {
+                    let digit = |g: usize| m[2 * g].map(|at| arg[at].to_digit(10).unwrap() as usize);
+                    if let Some(n) = digit(1).or_else(|| digit(2).map(|n| n - 4)) {
+                        if !written.contains(&n) {
+                            homed.push((args[1].clone(), n));
+                        }
+                    }
+                }
+                continue;
+            }
+            if i == 0 && !reads_first {
                 continue;
             }
             for m in finditer(&register, arg, 0, arg.len()) {
@@ -121,6 +134,12 @@ fn live_in_arguments(asm: &[char]) -> BTreeSet<usize> {
             break;
         }
         last = branch;
+    }
+    for (op, args) in instructions(asm) {
+        let load = matches!(op.iter().collect::<String>().as_str(), "lb" | "lbu" | "lh" | "lhu" | "lw" | "lwu" | "ld" | "lwc1" | "ldc1");
+        if load {
+            live.extend(homed.iter().filter(|h| args.get(1) == Some(&h.0)).map(|h| h.1));
+        }
     }
     live
 }
@@ -211,6 +230,13 @@ mod tests {
         let run = |asm: &str| variants(&src, &cs("f"), &cs(""), &cs(asm)).into_iter().map(|(_, t)| t.iter().collect::<String>()).collect::<Vec<_>>();
         assert!(run("addu $s3, $a1, $zero\njr $ra\nnop\n").iter().any(|t| t.contains("f(void *unused_parameter, void *b)")));
         assert!(run("addu $s3, $a0, $a1\njr $ra\nnop\n").iter().all(|t| !t.contains("unused_parameter, void")));
+    }
+    #[test]
+    fn a_spill_read_back_after_a_call_is_a_read() {
+        let src = cs("void f(void *b, f32 *c) {\n    g(b, c);\n}\n");
+        let run = |asm: &str| variants(&src, &cs("f"), &cs(""), &cs(asm)).into_iter().any(|(_, t)| t.iter().collect::<String>().contains("*b, s32 unused_parameter, f32 *c"));
+        assert!(run("sw $a1, 0x24($sp)\njal g\nnop\njr $ra\nnop\n"));
+        assert!(!run("sw $a1, 0x24($sp)\njal g\nnop\nlw $t6, 0x24($sp)\njr $ra\nnop\n"));
     }
     #[test]
     fn a_leading_parameter_before_four_that_reach_the_stack() {

@@ -370,7 +370,7 @@ pub fn arguments(repair: &Repair, ctx: &Context) -> Result<Vec<String>, RunError
 pub fn call(name: &str, args: &[String]) -> Result<Value, RunError> {
     let refs: Vec<&str> = args.iter().map(|a| a.as_str()).collect();
     let prev = modules::fmt::set_raw_utf8(true);
-    let run = || std::panic::catch_unwind(|| modules::dispatch(name, &refs));
+    let run = || std::panic::catch_unwind(|| modules::same_values::filter(name, &refs, modules::dispatch(name, &refs)));
     let res = if name.ends_with(".variants") { crate::pyre::within(crate::pyre::MODULE_ALLOWANCE, run) } else { Some(run()) };
     modules::fmt::set_raw_utf8(prev);
     let Some(res) = res else { return Ok(Value::List(vec![])) };

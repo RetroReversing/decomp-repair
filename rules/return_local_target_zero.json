@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "return_local_target_zero",
-  "description": "A function's last statement returns an integer local where the target sets `$v0` to zero just before it returns: `return 0;`. A search can leave the loop counter there because it costs one register row.",
+  "description": "A function's last statement returns an integer local where the target sets `$v0` to zero just before it returns: `return 0;`. A search can leave the loop counter there because it costs one register row. No label may stand between the zero and the return: another path joins there with its own value.",
   "families": [
     "return_local_target_zero"
   ],
@@ -20,7 +20,7 @@
           }
         },
         {
-          "asm_matches": "^(?:(?:move \\$v0, \\$zero|(?:addu|or|daddu) \\$v0, \\$zero, \\$zero)\\n(?:(?!\\$v0|\\bj)[\\s\\S])*jr \\$ra|jr \\$ra\\n(?:move \\$v0, \\$zero|(?:addu|or|daddu) \\$v0, \\$zero, \\$zero))$"
+          "asm_matches": "^(?:(?:move \\$v0, \\$zero|(?:addu|or|daddu) \\$v0, \\$zero, \\$zero)\\n(?:(?!\\$v0|\\bj|:)[\\s\\S])*jr \\$ra|jr \\$ra\\n(?:move \\$v0, \\$zero|(?:addu|or|daddu) \\$v0, \\$zero, \\$zero))$"
         }
       ],
       "replace": "{lead}return 0;"
