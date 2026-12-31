@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "bcd_pack_temp_u8_nibble_hoist",
+  "description": "When a BCD pack byte local (`t = (f / 10) * 16 + (f % 10);`) is declared as `s32`/`u32`/`s16`/`u16`/`s8` (and optionally holds a single-use second-byte unpack `t = ((b2 >> 4) * 10) + (b2 & 0xF); s += t;` that forces `$t0` onto `b2_add`), narrow `t` to `u8`, hoist its earlier set into a nibble shift (`t = raw >> 4; f = (t * 10) + (raw & 0xF);`), and inline any `b2_add` temp. On GCC 2.7.2 KMC `-O2`, giving `t` a second `reg_n_sets` entry clears `sched.c`'s `birthing_insn_p()` boost so `f_pack`/`s_pack`/`m_pack` emit in forward order, while `u8` (`QImode`) keeps the nibble shift on `$a0` instead of forcing `$t0` onto `b2_add` or the shift. Companion to `bcd_nibble_temp_u8` (which handles the case where `t = x >> 4;` is already written). Case: tarzan `func_802430B4_code_80240000_142EF0` (184 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`): `best.c` 10 -> 0 and `no_t_b2` 130 -> 0 (all 9 BCD nibble sites and `(b2 >> 4) * 10` with `u8 t` also score 0).",
+  "families": [
+    "bcd_pack_temp_u8_nibble_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 645,
+  "lanes": [
+    "beam",
+    "local"
+  ],
+  "gate": [
+    {
+      "asm_has": [
+        "srl"
+      ]
+    },
+    {
+      "asm_has": [
+        "mult"
+      ]
+    }
+  ],
+  "sites": [
+    {
+      "present": true,
+      "required": true,
+      "match": "(?m)^[ \\t]*(?P<t>@IDENT@)[ \\t]*=[ \\t]*\\([ \\t]*(?P<fv>@IDENT@)[ \\t]*/[ \\t]*10[ \\t]*\\)[ \\t]*\\*[ \\t]*16[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=fv)[ \\t]*%[ \\t]*10[ \\t]*\\)[ \\t]*;[ \\t]*$",
+      "replace": "{t} = ({fv} / 10) * 16 + ({fv} % 10);"
+    },
+    {
+      "match": "(?m)(?:^|(?<=;))[ \\t]*(?:s32|u32|s16|u16|s8)[ \\t]+(?P<t>@SAME:t@)[ \\t]*;",
+      "replace": " u8 {t};"
+    },
+    {
+      "match": "(?m)(?:^|(?<=;))[ \\t]*@SAME:t@[ \\t]*=[ \\t]*(?P<expr>\\(\\([ \\t]*(?P<bx>@IDENT@)[ \\t]*>>[ \\t]*4[ \\t]*\\)[ \\t]*\\*[ \\t]*10[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=bx)[ \\t]*&[ \\t]*0x[Ff][ \\t]*\\))[ \\t]*;[ \\t]*(?P<acc>@IDENT@)[ \\t]*\\+=[ \\t]*@SAME:t@[ \\t]*;",
+      "replace": " {acc} += {expr};"
+    },
+    {
+      "match": "(?m)(?:^|(?<=;))[ \\t]*(?P<v>@IDENT@)[ \\t]*=[ \\t]*\\(\\([ \\t]*(?P<x>@IDENT@)[ \\t]*>>[ \\t]*4[ \\t]*\\)[ \\t]*\\*[ \\t]*10[ \\t]*\\)[ \\t]*\\+[ \\t]*\\([ \\t]*(?P=x)[ \\t]*&[ \\t]*0x[Ff][ \\t]*\\)[ \\t]*;",
+      "replace": " {same:t} = {x} >> 4; {v} = ({same:t} * 10) + ({x} & 0xF);"
+    }
+  ],
+  "children": {
+    "all": "bcd_pack_temp_u8_nibble_hoist",
+    "require_all_sites": false
+  }
+}
