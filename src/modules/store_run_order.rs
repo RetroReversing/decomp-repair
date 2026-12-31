@@ -807,6 +807,77 @@ fn cell_type(left: &Node, records: &Records) -> Option<String> {
     None
 }
 
+/// The innermost brace block around `at`, by its opening brace, and the brace that closes it.
+fn block_of(clean: &[char], opening: usize, at: usize) -> Option<(usize, usize)> {
+    let mut depth = 0;
+    let mut open = None;
+    for i in (opening..at.min(clean.len())).rev() {
+        match clean[i] {
+            '}' => depth += 1,
+            '{' if depth == 0 => {
+                open = Some(i);
+                break;
+            }
+            '{' => depth -= 1,
+            _ => {}
+        }
+    }
+    let open = open?;
+    let mut depth = 0;
+    for (i, &c) in clean.iter().enumerate().skip(open) {
+        depth += (c == '{') as i32 - (c == '}') as i32;
+        if depth == 0 {
+            return Some((open, i));
+        }
+    }
+    None
+}
+
+/// Whether an assignment written at `at` has run whenever one of `uses` does: every use follows it in its own block, it is
+/// a statement of that block (not a body without braces), and no `case` jumps in between them.
+fn runs_before(clean: &[char], opening: usize, at: usize, uses: &[usize]) -> bool {
+    let Some((open, close)) = block_of(clean, opening, at) else { return false };
+    let before = clean[..at].iter().rposition(|c| !c.is_whitespace()).map(|i| clean[i]);
+    if !matches!(before, Some('{' | '}' | ';' | ':')) || uses.iter().any(|&u| u < at || u >= close) {
+        return false;
+    }
+    let last = uses.iter().copied().max().unwrap_or(at);
+    let rest: String = clean[at..last].iter().collect();
+    if rest.trim_start().starts_with("else") {
+        return false;
+    }
+    rg(r"\b(?:case\b[^:;{}?]*|default[ \t]*):(?!:)").find_all(&clean[at..last]).iter().all(|m| {
+        let label = at + m[0].unwrap();
+        block_of(clean, opening, label).is_some_and(|(o, _)| o >= at && o >= open)
+    })
+}
+
+/// Where an assignment runs before all of `uses`: the start of the statement that holds the first of them, in the nearest
+/// block around them all where that does.
+fn dominating(clean: &[char], opening: usize, uses: &[usize]) -> Option<usize> {
+    let first = uses.iter().copied().min()?;
+    let mut inner = first;
+    while let Some((open, _)) = block_of(clean, opening, inner) {
+        let mut at = first;
+        while at > open {
+            let whole = block_of(clean, opening, at).is_some_and(|(o, _)| o == open);
+            if whole && !clean[at].is_whitespace() && runs_before(clean, opening, at, uses) {
+                let parens = clean[open..at].iter().map(|&c| (c == '(') as i32 - (c == ')') as i32).sum::<i32>();
+                let joins: String = clean[at..(at + 6).min(clean.len())].iter().collect();
+                if parens == 0 && !joins.starts_with("while") && !joins.starts_with('{') && !joins.starts_with('}') && !joins.starts_with(';') {
+                    return Some(at);
+                }
+            }
+            at -= 1;
+        }
+        if open <= opening {
+            break;
+        }
+        inner = open;
+    }
+    None
+}
+
 fn constant_children(source: &[char], part: &View, name: &[char], names: &HashSet<Text>, records: &Records) -> R<Vec<Text>> {
     let mut groups: Vec<((i128, String), Vec<(usize, usize, usize, usize)>)> = vec![];
     let stop = part.clean[part.opening..part.end].iter().rposition(|&c| c == '}').map(|i| part.opening + i).ok_or(())?;
@@ -855,6 +926,15 @@ fn constant_children(source: &[char], part: &View, name: &[char], names: &HashSe
         if first.3 != first.0 {
             ats.push(first.3);
         }
+        // A place that not every use goes through would leave the local unset there: take one that they all do.
+        let uses: Vec<usize> = items.iter().map(|item| item.0).collect();
+        for at in &mut ats {
+            if !runs_before(&part.clean, part.opening, *at, &uses) {
+                *at = dominating(&part.clean, part.opening, &uses).unwrap_or(usize::MAX);
+            }
+        }
+        ats.retain(|&at| at != usize::MAX);
+        ats.dedup();
         for at in ats {
             let line = source[..at.min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |i| i + 1);
             let lead = if strip(slice(source, line, at)).is_empty() { slice(source, line, at).to_vec() } else { vec![] };
@@ -909,5 +989,39 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(source: &str) -> Vec<String> {
+        let found = variants(&cs(source), &cs("f"), &[]).unwrap_or_default();
+        found.into_iter().filter(|(f, _)| f == FAMILY_CONSTANT).map(|(_, t)| t.iter().collect()).collect()
+    }
+
+    #[test]
+    fn a_constant_local_is_set_where_every_use_goes_through() {
+        let arms = "void f(s32 c, void *p) {\n    g();\n    if (c) {\n        M2C_FIELD(p, s32 *, 0) = 5;\n    } else {\n        M2C_FIELD(p, s32 *, 4) = 5;\n    }\n}\n";
+        let got = kept(arms);
+        assert!(!got.is_empty());
+        for child in &got {
+            assert!(child.find("k_5 = 5;").unwrap() < child.find("if (c)").unwrap(), "{child}");
+        }
+    }
+
+    #[test]
+    fn a_constant_local_is_not_set_inside_a_body_without_braces_or_a_case() {
+        let bare = "void f(s32 c, void *p) {\n    if (c)\n        M2C_FIELD(p, s32 *, 0) = 5;\n    M2C_FIELD(p, s32 *, 4) = 5;\n}\n";
+        for child in kept(bare) {
+            assert!(child.find("k_5 = 5;").unwrap() < child.find("if (c)").unwrap(), "{child}");
+        }
+        let cases = "void f(s32 c, void *p) {\n    switch (c) {\n    case 0:\n        M2C_FIELD(p, s32 *, 0) = 5;\n        break;\n    case 1:\n        M2C_FIELD(p, s32 *, 4) = 5;\n        break;\n    }\n}\n";
+        for child in kept(cases) {
+            assert!(child.find("k_5 = 5;").unwrap() < child.find("switch").unwrap(), "{child}");
+        }
+        let plain = "void f(void *p) {\n    M2C_FIELD(p, s32 *, 0) = 5;\n    M2C_FIELD(p, s32 *, 4) = 5;\n}\n";
+        assert!(kept(plain).iter().any(|c| c.contains("k_5 = 5;\n    M2C_FIELD(p, s32 *, 0) = k_5;")));
     }
 }
