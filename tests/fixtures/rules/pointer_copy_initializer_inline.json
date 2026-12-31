@@ -1,0 +1,87 @@
+{
+  "rule": "pointer_copy_initializer_inline",
+  "function": "sample",
+  "note": "Synthetic CLI fixtures; children counts are proposal expectations, not semantic equivalence assertions. The final positive deliberately includes an intervening call.",
+  "cases": [
+    {
+      "name": "guard_return",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 1
+    },
+    {
+      "name": "renamed",
+      "source": "typedef struct Thing { int live; } Thing;\ntypedef struct { Thing *current; } State;\nextern State zone;\nvoid emit(Thing *);\nvoid sample(void) {\n    Thing *saved = zone.current;\n    if (zone.current->live) { emit(zone.current); return; }\n    emit(saved);\n}\n",
+      "children": 1
+    },
+    {
+      "name": "no_shape",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(arena.current);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "volatile_local",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node * volatile copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "volatile_pointee",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { volatile Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "volatile_member",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node * volatile current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "volatile_global",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern volatile State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "two_reads",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy); emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "address",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    keep( & copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "updated",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    copy++;\n}\n",
+      "children": 0
+    },
+    {
+      "name": "prefix_update",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    ++copy;\n}\n",
+      "children": 0
+    },
+    {
+      "name": "assignment",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    copy = arena.current;\n}\n",
+      "children": 0
+    },
+    {
+      "name": "goto",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    goto label; label: emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "impure_initializer",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = get();\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "unknown_member",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { int other; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    if (arena.current->live) { emit(arena.current); return; }\n    emit(copy);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "same_read_after_call",
+      "source": "typedef struct Node { int live; } Node;\ntypedef struct { Node *current; } State;\nextern State arena;\nvoid emit(Node *);\nvoid sample(void) {\n    Node *copy = arena.current;\n    tick();\n    emit(copy);\n}\n",
+      "children": 1
+    }
+  ]
+}
