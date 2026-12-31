@@ -29,6 +29,7 @@ const SLOTS: usize = FIRST_STACK + WORDS;
 const ENTRY: u8 = 1;
 const CLOBBERED: u8 = 2;
 const WRITTEN: u8 = 4;
+const READ: u8 = 8; // (a written slot the code also reads before the call)
 const INDIRECT: &str = "<indirect>";
 const STORES: [&str; 16] = ["sb", "sh", "sw", "sd", "sc", "scd", "swl", "swr", "sdl", "sdr", "swc1", "sdc1", "swc2", "sdc2", "s.s", "s.d"];
 const LIKELY: [&str; 12] = ["beql", "bnel", "beqzl", "bnezl", "blezl", "bgtzl", "bltzl", "bgezl", "bc1tl", "bc1fl", "bltzall", "bgezall"];
@@ -126,6 +127,14 @@ impl Walk<'_> {
     fn step(&self, i: usize, mut state: State) -> State {
         let Some(ins) = self.code.get(i) else { return state };
         let (write, store) = effect(ins);
+        // (every register an operand names, but the one written first, is read)
+        for a in ins.args.iter().skip(write.is_some() as usize) {
+            if let Some(k) = register(a).and_then(|r| ARGS.iter().position(|x| *x == r)) {
+                if state[k] & WRITTEN != 0 {
+                    state[k] |= READ;
+                }
+            }
+        }
         if let Some(w) = write {
             if let Some(k) = ARGS.iter().position(|a| *a == w) {
                 state[k] = WRITTEN;
@@ -166,10 +175,7 @@ fn calls(asm: &[char]) -> Vec<(String, State)> {
         }
     }
     let walk = Walk { code: &code, saves };
-    let mut tables: Vec<usize> = labels.values().filter(|l| l.1).map(|l| l.0).collect();
-    if tables.is_empty() {
-        tables = labels.values().map(|l| l.0).collect();
-    }
+    let tables: Vec<usize> = labels.values().filter(|l| l.1).map(|l| l.0).collect();
     let target = |a: &str| labels.get(a).map(|l| l.0);
     let mut seen: Vec<Option<State>> = vec![None; n];
     let mut found: BTreeMap<usize, (String, State)> = BTreeMap::new();
@@ -190,7 +196,15 @@ fn calls(asm: &[char]) -> Vec<(String, State)> {
     let clobbered = [CLOBBERED; SLOTS];
     merge(&mut seen, &mut work, 0, [ENTRY; SLOTS]);
     let mut rounds = 0usize;
-    while let Some(i) = work.pop() {
+    let mut at_jr: Option<State> = None;
+    loop {
+        let Some(i) = work.pop() else {
+            // a jump table's case with no label of its own: nothing else leads to the code after a jump
+            let missed = (2..n).find(|&i| seen[i].is_none() && code[i].op != "nop" && matches!(code[i - 2].op.as_str(), "j" | "b" | "jr"));
+            let (Some(at), Some(state)) = (missed, at_jr) else { break };
+            merge(&mut seen, &mut work, at, state);
+            continue;
+        };
         rounds += 1;
         if rounds > 100_000 {
             return vec![];
@@ -217,6 +231,7 @@ fn calls(asm: &[char]) -> Vec<(String, State)> {
             "jr" => {
                 let after = walk.step(i + 1, state);
                 if first != "$ra" {
+                    at_jr = Some(at_jr.map_or(after, |old| std::array::from_fn(|k| old[k] | after[k])));
                     for &t in &tables {
                         merge(&mut seen, &mut work, t, after);
                     }
@@ -370,18 +385,27 @@ fn needed(state: &State, hands: [bool; 4], floats: bool, wide: bool) -> usize {
         let forwards = k < 4 && hands[k] || (4..6).contains(&k) && floats;
         state[k] != 0 && state[k] & CLOBBERED == 0 && (state[k] & ENTRY == 0 || forwards)
     };
-    let mut count = 0;
-    for place in 0..4 + WORDS {
-        let filled = match place {
-            // the first two places may be floats, in `$f12` and `$f14`, when the first is no integer
-            0 | 1 => maybe(place) || !maybe(0) && maybe(4 + place),
-            2 | 3 => maybe(place),
-            _ => maybe(FIRST_STACK + place - 4),
-        };
-        if filled {
-            count = place + 1;
-        } else if !(wide && (place == 1 || place == 3)) {
-            break; // (a place left free before an 8-byte argument)
+    // The places filled from the first on. A register set for the call and read by nothing before it shows the ones
+    // before it are passed too, whatever they look like. The first two may be floats, in `$f12` and `$f14`, when the
+    // first is no integer.
+    let filled = |k: usize| maybe(k) || k < 2 && !maybe(0) && maybe(4 + k);
+    let mut run = 0;
+    while run < 4 && (filled(run) || wide && (run == 1 || run == 3) && run + 1 < 4 && filled(run + 1)) {
+        run += 1;
+    }
+    let proven = (0..4).filter(|&k| state[k] == WRITTEN).map(|k| k + 1).max().unwrap_or(0);
+    // Two outgoing words in a row, set and unread, are a fifth and sixth argument: all four registers come before them.
+    let stacked = state[FIRST_STACK] == WRITTEN && state[FIRST_STACK + 1] == WRITTEN;
+    let registers = if stacked { 4 } else { run.max(proven) };
+    // Stack words count from the fifth on, unbroken (a local's store looks the same): after a full set of registers, or
+    // one short of it where an 8-byte argument leaves a place free.
+    let mut count = registers;
+    if registers == 4 || wide && registers == 3 {
+        for word in 0..WORDS {
+            if !maybe(FIRST_STACK + word) {
+                break;
+            }
+            count = 5 + word;
         }
     }
     count
@@ -525,6 +549,34 @@ mod tests {
         let child = "void f(void *p) {\n    M2C_FIELD(p, void (**)(s32), 4)(1);\n}\n";
         let asm = "lw $v0, 0x8($a0)\n jalr $v0\n addiu $a0, $zero, 2\n lw $v0, 0x4($s0)\n or $a1, $v0, $zero\n jalr $v0\n addiu $a0, $zero, 1\n";
         assert!(!kept(source, child, asm));
+    }
+
+    #[test]
+    fn a_register_set_for_the_call_keeps_the_places_before_it() {
+        // $a0 is the caller's own, which the source spells wrongly; $a1 and $a2 are set
+        let source = "void f(s32 arg0) {\n    g(t, u);\n}\n";
+        let child = "void f(s32 arg0) {\n    g(t);\n}\n";
+        assert!(!kept(source, child, "addu $a1, $s0, $zero\n jal g\n addu $a2, $s1, $zero\n"));
+    }
+
+    #[test]
+    fn a_temporary_above_a_gap_shows_nothing_of_the_places_before_it() {
+        let source = "void f(void) {\n    g(&D);\n}\n";
+        let asm = "jal h\n nop\n lui $a2, %hi(E)\n lw $v0, %lo(E)($a2)\n jal g\n nop\n";
+        assert!(kept(source, &source.replace("g(&D)", "g()"), asm));
+    }
+
+    #[test]
+    fn a_jump_table_s_cases_without_labels_are_walked() {
+        let asm = "jr $v0\n nop\n lui $a1, %hi(D)\n lw $a1, %lo(D)($a1)\n j .L1\n nop\n nop\n.L1:\n jal g\n addiu $a0, $zero, 1\n jr $ra\n nop\n";
+        assert!(!kept("void f(void) {\n    g(1, D);\n}\n", "void f(void) {\n    g(1);\n}\n", asm));
+    }
+
+    #[test]
+    fn two_stack_words_show_that_four_registers_come_before_them() {
+        let source = "void f(void) {\n    g(x, y, z, w, a, b);\n}\n";
+        let asm = "swc1 $fa0, 0x10($sp)\n jal g\n sw $v0, 0x14($sp)\n";
+        assert!(!kept(source, &source.replace("x, y, z, w, a, b", "x"), asm));
     }
 
     #[test]
