@@ -17,7 +17,12 @@
 //! from an agent cannot hang or flood a caller: a match pattern is at most 2,000 characters and has no repeated repeating
 //! group (`(a+)+`), a rule has at most 10 sites, 4 `where` guards a site and 24 children, and a function longer than 400,000
 //! characters is left alone.
+//!
+//! No rule child takes from a call an argument the target may pass it (`modules::call_slots::keeps`, read off the listing):
+//! such a child is one instruction closer and calls its callee wrongly. A rule whose own guard says an argument register is
+//! junk is held to it too: a value set for a call and read by nothing before it can only be an argument.
 use crate::json::{self, Json};
+use crate::modules::call_slots;
 use crate::modules::pattern_repairs::{finditer, re};
 use crate::modules::rules::{self, AsmItem, BodyGuard, Guard, MemberOffset, Place, RowTable, RuleSpec, SiteSpec};
 use crate::pyre::{Regex, MULTILINE};
@@ -1240,6 +1245,9 @@ impl Rule {
                 }
             }
         }
+        // A rule may not take from a call an argument the target may pass it: such a child is one instruction closer and
+        // calls its callee wrongly. Every rule is held to it, as the modules that drop arguments are (#8713).
+        out.retain(|(_, child)| call_slots::keeps(&c(source), &c(child), &c(name), &c(asm)));
         out
     }
 }

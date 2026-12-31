@@ -8,6 +8,8 @@ pub mod byte_cursor_retype;
 pub mod byte_field_macros;
 #[path = "../src/modules/call_result_repairs.rs"]
 pub mod call_result_repairs;
+#[path = "../src/modules/call_slots.rs"]
+pub mod call_slots;
 #[path = "../src/modules/csource.rs"]
 pub mod csource;
 #[path = "../src/modules/expression_locals.rs"]

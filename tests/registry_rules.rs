@@ -915,7 +915,9 @@ fn an_argument_set_before_a_branch_is_not_dropped_from_a_pointer_call() {
     use decomprepair_core::value::Value;
     let src = "extern s32 (*D_hook)(s32);\nvoid h(s32 c) {\n    if (c) {\n        D_hook(c);\n    }\n}\n";
     let run = |asm: &str| registry::run("rule:fn_ptr_call_unset_arguments_dropped", &Context::new(src, "h").with("asm", Value::str(asm))).expect("the rule runs");
-    assert_eq!(run(".L1:\nlw $v0, %lo(D_hook)($v0)\nbeqz $v0, .L2\nnop\njalr $v0\nnop\n").len(), 1);
+    assert_eq!(run("jal g\nnop\n.L1:\nlw $v0, %lo(D_hook)($v0)\nbeqz $v0, .L2\nnop\njalr $v0\nnop\n").len(), 1);
+    // nothing set since entry: `c` may be handed on in its own register
+    assert!(run(".L1:\nlw $v0, %lo(D_hook)($v0)\nbeqz $v0, .L2\nnop\njalr $v0\nnop\n").is_empty());
     assert!(run(".L1:\nandi $a0, $v0, 0xFF\nbeqz $a0, .L2\nnop\nlw $v0, %lo(D_hook)($v0)\njalr $v0\nnop\n").is_empty());
 }
 
