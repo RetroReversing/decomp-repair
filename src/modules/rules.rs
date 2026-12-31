@@ -233,33 +233,41 @@ pub struct AsmItem {
 
 /// `_asm_has(asm, wanted)`.
 pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
+    // read once for a listing: every gated rule of a pass asks about the same one, and matching each of its lines again for
+    // each rule was a seventh of the time all the rules took
+    let lines = crate::index::cached(asm, "rules.asm_instructions", || std::rc::Rc::new(asm_instructions(asm)));
+    lines.iter().any(|(op, args)| {
+        wanted.iter().any(|item| {
+            item.ops.iter().any(|o| o == op)
+                && item.argc.map_or(true, |n| n == args.len())
+                && item.args.iter().enumerate().all(|(k, want)| match want {
+                    None => true,
+                    Some(w) => k < args.len() && args[k] == w.as_slice(),
+                })
+        })
+    })
+}
+
+/// Each instruction of a listing, as `asm_has` compares it: the mnemonic and the operands.
+fn asm_instructions(asm: &[char]) -> Vec<(Text, Vec<Text>)> {
     // A listing line is splat's `/* offset address word */ op args` or, as the app's `get_assembly` gives it, `op args`
     // with no prefix: a line with no comment counts when it starts with a mnemonic (a letter first, so a directive such
     // as `.set noreorder`, a `.L` label and a blank line never do, and not the symbol directives `glabel` and kin).
     let line_re = re(r"\*/\s*(?P<op>[a-z][a-z0-9.]*)\s+(?P<args>[^\n]*)$");
     let bare_re = re(r"^\s*(?P<op>[a-z][a-z0-9.]*)\s+(?P<args>[^\n]*)$");
     const SYMBOL_DIRECTIVES: [&str; 7] = ["glabel", "dlabel", "jlabel", "alabel", "endlabel", "enddlabel", "nonmatching"];
+    let mut found = vec![];
     for line in super::csource::splitlines(asm) {
         let has_comment = line.windows(2).any(|w| w[0] == '*' && w[1] == '/');
         let Some(m) = (if has_comment { line_re.search(line, 0) } else { bare_re.search(line, 0) }) else { continue };
         if !has_comment && SYMBOL_DIRECTIVES.contains(&line[m[2].unwrap()..m[3].unwrap()].iter().collect::<String>().as_str()) {
             continue;
         }
-        let op = &line[m[2].unwrap()..m[3].unwrap()];
-        let args: Vec<&[char]> = line[m[4].unwrap()..m[5].unwrap()].split(|&c| c == ',').map(strip).collect();
-        for item in wanted {
-            if item.ops.iter().any(|o| o.as_slice() == op)
-                && item.argc.map_or(true, |n| n == args.len())
-                && item.args.iter().enumerate().all(|(k, want)| match want {
-                    None => true,
-                    Some(w) => k < args.len() && args[k] == w.as_slice(),
-                })
-            {
-                return true;
-            }
-        }
+        let op = line[m[2].unwrap()..m[3].unwrap()].to_vec();
+        let args = line[m[4].unwrap()..m[5].unwrap()].split(|&c| c == ',').map(|arg| strip(arg).to_vec()).collect();
+        found.push((op, args));
     }
-    false
+    found
 }
 
 /// `members_in_a_row`: `members` are members of the record `base` is or points at, declared one right after another with
@@ -3597,6 +3605,11 @@ fn apply_within(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], h
     } else {
         vec![]
     };
+    // the target's gate first: most functions lack what most gated rules ask of the listing, and compiling a rule's
+    // patterns costs far more than reading the listing
+    if rule.gate.iter().any(|entry| !asm_has(asm, entry)) {
+        return Some(vec![]);
+    }
     let mut compiled: Vec<(Regex, &SiteSpec, Text)> = vec![];
     for site in &rule.sites {
         let named = |text: &[char]| name_parameters(text, &parameters);
@@ -3610,9 +3623,6 @@ fn apply_within(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], h
         Some((p, t)) => Some((Regex::new(p, MULTILINE).ok()?, t)),
         None => None,
     };
-    if rule.gate.iter().any(|entry| !asm_has(asm, entry)) {
-        return Some(vec![]);
-    }
     let Some(part) = view(source, name) else { return Some(vec![]) };
     if part.end - part.opening > MAX_BODY {
         return Some(vec![]);

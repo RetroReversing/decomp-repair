@@ -198,7 +198,7 @@ pub const DOTALL: u32 = 16;
 pub const VERBOSE: u32 = 64;
 pub const ASCII: u32 = 256;
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum ClassItem {
     Range(char, char),
     Digit(bool),
@@ -206,7 +206,7 @@ enum ClassItem {
     Space(bool),
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 struct Class {
     negate: bool,
     items: Vec<ClassItem>,
@@ -215,7 +215,7 @@ struct Class {
     ascii: u128,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 enum Node {
     Empty,
     Char(char, bool),
@@ -969,6 +969,112 @@ pub struct RegexData {
     tail: Option<FirstSet>,
     /// a pattern the repairs use everywhere that a hand-written scanner answers exactly (see `Shape`)
     shape: Option<Shape>,
+    /// text that every match reads at or after where it starts (see `required`): without it there is nothing to search for
+    needed: Vec<Vec<char>>,
+}
+
+/// Writes a run of the same optional part, `(?:X)?(?:X)?(?:X)?`, as `(?:X(?:X(?:X)?)?)?`. Both take the same text and try
+/// the counts in the same order, but the run as written also tries every way of choosing which of its parts take the `k`
+/// copies there are: a rule that allows twenty statements this way spent its whole budget where five stood and the line
+/// after them did not fit. Only for parts that capture nothing, where those ways cannot be told apart.
+fn nest_optionals(node: &mut Node) {
+    fn captures(node: &Node) -> bool {
+        match node {
+            Node::Group(inner, index) => index.is_some() || captures(inner),
+            Node::Cat(parts) | Node::Alt(parts) => parts.iter().any(captures),
+            Node::Repeat { node, .. } | Node::Look { node, .. } | Node::Atomic(node) => captures(node),
+            Node::Cond { yes, no, .. } => captures(yes) || captures(no),
+            _ => false,
+        }
+    }
+    fn optional(node: &Node) -> bool {
+        matches!(node, Node::Repeat { node, min: 0, max: Some(1), greedy: true, possessive: false } if !captures(node))
+    }
+    match node {
+        Node::Cat(parts) => {
+            parts.iter_mut().for_each(nest_optionals);
+            let mut out: Vec<Node> = Vec::with_capacity(parts.len());
+            let mut rest = std::mem::take(parts).into_iter().peekable();
+            while let Some(first) = rest.next() {
+                let mut copies = 1;
+                if optional(&first) {
+                    while rest.next_if_eq(&first).is_some() {
+                        copies += 1;
+                    }
+                }
+                let mut nested = first.clone();
+                let Node::Repeat { node: part, .. } = first else {
+                    out.push(nested);
+                    continue;
+                };
+                for _ in 1..copies {
+                    nested = Node::Repeat { node: Box::new(Node::Cat(vec![(*part).clone(), nested])), min: 0, max: Some(1), greedy: true, possessive: false };
+                }
+                out.push(nested);
+            }
+            *parts = out;
+        }
+        Node::Alt(parts) => parts.iter_mut().for_each(nest_optionals),
+        Node::Group(inner, _) | Node::Atomic(inner) => nest_optionals(inner),
+        Node::Repeat { node, .. } | Node::Look { node, .. } => nest_optionals(node),
+        Node::Cond { yes, no, .. } => {
+            nest_optionals(yes);
+            nest_optionals(no);
+        }
+        _ => {}
+    }
+}
+
+/// How many of a pattern's required texts a search looks for, the longest first.
+const NEEDED: usize = 3;
+
+/// The literals every match of `node` reads at or after its start: runs of plain characters outside alternatives, optional
+/// parts, conditionals, lookbehinds and negative lookarounds. A rule pattern that starts at every line and then scans on
+/// (`[\s\S]*?`) spent its whole step budget on a function that lacks a word it needs, and then made no child at all.
+fn needed(node: &Node) -> Vec<Vec<char>> {
+    fn flush(run: &mut Vec<char>, out: &mut Vec<Vec<char>>) {
+        if !run.is_empty() {
+            out.push(std::mem::take(run));
+        }
+    }
+    fn walk(node: &Node, run: &mut Vec<char>, out: &mut Vec<Vec<char>>) {
+        match node {
+            Node::Char(c, false) => run.push(*c),
+            Node::Cat(parts) => parts.iter().for_each(|part| walk(part, run, out)),
+            // a group matches where it stands, so the literals around it and its own join up
+            Node::Group(inner, _) => walk(inner, run, out),
+            Node::Empty => {}
+            Node::Repeat { node, min, .. } => {
+                flush(run, out);
+                if *min > 0 {
+                    walk(node, run, out);
+                    flush(run, out);
+                }
+            }
+            Node::Atomic(inner) | Node::Look { ahead: true, neg: false, node: inner } => {
+                flush(run, out);
+                walk(inner, run, out);
+                flush(run, out);
+            }
+            _ => flush(run, out),
+        }
+    }
+    let (mut run, mut out) = (vec![], vec![]);
+    walk(node, &mut run, &mut out);
+    flush(&mut run, &mut out);
+    // one plain character other than a letter or digit (`{`, `;`, `=`) is in every body: not worth a scan
+    out.retain(|text: &Vec<char>| text.len() > 1);
+    out.sort_by(|a, b| b.len().cmp(&a.len()).then_with(|| a.cmp(b)));
+    out.dedup();
+    out.truncate(NEEDED);
+    out
+}
+
+/// The last start of `needle` in `t` at or after `from`.
+fn last_from(t: &[char], from: usize, needle: &[char]) -> Option<usize> {
+    let last = t.len().checked_sub(needle.len())?;
+    let first = needle[0];
+    (from..=last).rev().find(|&at| t[at] == first && t[at..at + needle.len()] == *needle)
 }
 
 /// Patterns hundreds of repairs run over whole functions, answered by a scanner instead of the backtracking machine. Each scanner
@@ -1188,7 +1294,8 @@ impl Regex {
 impl RegexData {
     pub fn compile(pattern: &[char], flags: u32) -> Result<RegexData, String> {
         let mut p = Parser { p: pattern, i: 0, flags, groups: 0, names: HashMap::new(), group_open: vec![] };
-        let node = p.alternation()?;
+        let mut node = p.alternation()?;
+        nest_optionals(&mut node);
         if p.i < pattern.len() {
             return Err("unbalanced parenthesis".into());
         }
@@ -1199,14 +1306,9 @@ impl RegexData {
         c.node(&node)?;
         c.emit(Inst::Save(1));
         c.emit(Inst::Match);
-        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None, tail: None, shape: Shape::of(pattern, flags) };
+        let mut data = RegexData { prog: c.prog, classes: c.classes, groups: p.groups, names: p.names, regs: c.regs, first: None, tail: None, shape: Shape::of(pattern, flags), needed: needed(&node) };
         for k in 0..data.classes.len() {
-            let mut bits = 0u128;
-            for code in 0..128u32 {
-                if data.class_has_slow(k, char::from_u32(code).unwrap()) {
-                    bits |= 1u128 << code;
-                }
-            }
+            let bits = data.ascii_bits(k);
             data.classes[k].ascii = bits;
         }
         data.first = data.first_set();
@@ -1339,6 +1441,32 @@ impl RegexData {
         self.class_has_slow(k, c)
     }
 
+    /// Which ASCII characters class `k` holds, its items taken as sets of bits. Testing all 128 against every item of
+    /// every class was most of the time a pattern took to compile, and a pass over the rules compiles thousands.
+    fn ascii_bits(&self, k: usize) -> u128 {
+        static SETS: std::sync::OnceLock<[u128; 3]> = std::sync::OnceLock::new();
+        let cl = &self.classes[k];
+        if cl.ci {
+            return (0..128u8).filter(|&c| self.class_has_slow(k, char::from(c))).fold(0, |bits, c| bits | 1u128 << c);
+        }
+        let [digit, word, space] = *SETS.get_or_init(|| {
+            let of = |test: fn(char) -> bool| (0..128u8).filter(|&c| test(char::from(c))).fold(0u128, |bits, c| bits | 1u128 << c);
+            [of(is_digit), of(is_word), of(is_space)]
+        });
+        let bits = cl.items.iter().fold(0u128, |bits, item| {
+            bits | match *item {
+                ClassItem::Range(a, b) => {
+                    let (a, b) = (u32::from(a), u32::from(b).min(127));
+                    if a <= b { (u128::MAX >> (127 - (b - a))) << a } else { 0 }
+                }
+                ClassItem::Digit(p) => if p { digit } else { !digit },
+                ClassItem::Word(p) => if p { word } else { !word },
+                ClassItem::Space(p) => if p { space } else { !space },
+            }
+        });
+        if cl.negate { !bits } else { bits }
+    }
+
     fn class_has_slow(&self, k: usize, c: char) -> bool {
         let cl = &self.classes[k];
         let test = |c: char| {
@@ -1407,8 +1535,17 @@ impl RegexData {
         let first = self.prog.get(1);
         reset_steps(t.len());
         let from = self.tail.as_ref().map_or(pos, |tail| pos.max(self.tail_start(tail, t)));
+        // no match starts after the last place a required text stands, and none at all without it
+        let mut to = t.len();
+        for text in &self.needed {
+            let Some(last) = last_from(t, from, text) else {
+                charge(t.len().saturating_sub(from) as u64 + 1);
+                return None;
+            };
+            to = to.min(last);
+        }
         let mut charged = from;
-        for start in from..=t.len() {
+        for start in from..=to {
             // in stretches, so that a scan of a long text is not counted only when it ends
             if start - charged >= 4096 {
                 charge((start - charged) as u64);
@@ -1438,7 +1575,7 @@ impl RegexData {
                 return Some(caps);
             }
         }
-        charge((t.len() - charged) as u64 + 1);
+        charge((to + 1).saturating_sub(charged) as u64);
         None
     }
 
@@ -1684,6 +1821,70 @@ impl RegexData {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_required_texts_of_a_pattern_are_those_every_match_reads() {
+        let of = |pattern: &str| {
+            let chars: Vec<char> = pattern.chars().collect();
+            Regex::new(&chars, MULTILINE).unwrap().needed.iter().map(|t| t.iter().collect::<String>()).collect::<Vec<_>>()
+        };
+        assert_eq!(of(r"^(?P<a>\w+) goto (?P<l>\w+);[\s\S]*?(?:else)?"), [" goto "]);
+        assert_eq!(of(r"(?=[\s\S]*\bwhile\b)if \((?:ab|cd)\)(?!never)(?<=back)x{0,3}(?:yz)+"), ["while", "if (", "yz"]);
+        assert_eq!(of(r"foo|bar"), Vec::<String>::new());
+        assert_eq!(of(r"(?i)foo"), Vec::<String>::new());
+    }
+
+    #[test]
+    fn a_search_without_a_required_text_gives_the_same_answer_and_takes_no_steps() {
+        let text: Vec<char> = "a = b;\n".repeat(2000).chars().collect();
+        let before = set_step_budget(50);
+        let find = |pattern: &str| Regex::new(&pattern.chars().collect::<Vec<_>>(), MULTILINE).unwrap().search(&text, 0);
+        assert!(find(r"^[\s\S]*?goto").is_none());
+        assert!(!budget_spent());
+        set_step_budget(before);
+        // the last place the text stands bounds the starts, and a start right on it still matches
+        let found = |pattern: &str, t: &str| {
+            let t: Vec<char> = t.chars().collect();
+            Regex::new(&pattern.chars().collect::<Vec<_>>(), 0).unwrap().search(&t, 0).map(|c| (c[0].unwrap(), c[1].unwrap()))
+        };
+        assert_eq!(found(r"\w*end", "x;end"), Some((2, 5)));
+        assert_eq!(found(r";(?=[^;]*end)", "a;b end"), Some((1, 2)));
+        assert_eq!(found(r"end;", "xx"), None);
+    }
+
+    #[test]
+    fn a_run_of_one_optional_part_takes_what_it_did_in_far_fewer_steps() {
+        let chars = |s: &str| s.chars().collect::<Vec<char>>();
+        // (the same run with parts that capture is left as written: the whole match and the run must agree)
+        for (part, after) in [(r"(?:a\n)", "b"), (r"(?:a+,?)", "a;"), (r"(?:x|xy)", "yz"), (r"(?:[a-z]\n)", r"\bq")] {
+            let run = format!("({}){after}", format!("{part}?").repeat(4));
+            let written = format!("({}){after}", format!("{}?", part.replacen("(?:", "(", 1)).repeat(4));
+            let [nested, plain] = [&run, &written].map(|p| Regex::new(&chars(p), 0).unwrap());
+            let pieces = ["a\n", "a", ",", "x", "y", "z", "b", ";", "q\n", "q"];
+            for n in 0..1000usize {
+                let text = chars(&[n % 10, n / 10 % 10, n / 100, n * 7 % 10, n * 3 % 10].map(|k| pieces[k]).concat());
+                let found = |re: &Regex| re.search(&text, 0).map(|c| c[..4].to_vec());
+                assert_eq!(found(&nested), found(&plain), "{run} on {text:?}");
+            }
+        }
+        let before = set_step_budget(2_000);
+        let slow = Regex::new(&chars(&format!("^{}end", r"(?:a\n)?".repeat(20))), 0).unwrap();
+        assert!(slow.search(&chars(&"a\n".repeat(8)), 0).is_none());
+        assert!(!budget_spent());
+        set_step_budget(before);
+    }
+
+    #[test]
+    fn a_classes_ascii_bits_agree_with_testing_each_character() {
+        for pattern in [r"[^;{}\n]", r"[\s\S]", r"[^\W\d]", r"[A-Za-z_\x00-\x7f]", r"\D", r"[~-\u00ff]", r"[^ \t]"] {
+            let regex = Regex::new(&pattern.chars().collect::<Vec<_>>(), 0).unwrap();
+            for k in 0..regex.classes.len() {
+                for c in 0..128u8 {
+                    assert_eq!(regex.classes[k].ascii >> c & 1 == 1, regex.class_has_slow(k, char::from(c)), "{pattern} {c}");
+                }
+            }
+        }
+    }
     fn find(p: &str, f: u32, t: &str) -> Option<Vec<Option<usize>>> {
         let p: Vec<char> = p.chars().collect();
         Regex::new(&p, f).unwrap().search(&t.chars().collect::<Vec<_>>(), 0)
