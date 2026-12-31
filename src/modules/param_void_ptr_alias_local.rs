@@ -10,7 +10,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "param_void_ptr_alias_local",
     families: &["param_void_ptr_alias_local"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 95,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -24,7 +24,7 @@ fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -74,7 +74,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
             replaced += 1;
         }
         let last = finditer(&re(&format!(r"(?<![\w.>]){p}\b")), clean, part.opening, part.end).last().map_or(0, |u| u[0].unwrap());
-        if global && calls.iter().any(|&at| jumps || at < last) {
+        if global && calls.iter().any(|&at| jumps || at < last) && !read_once_first(asm, &p) {
             continue;
         }
         if replaced > 0 {
@@ -89,11 +89,32 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "param_void_ptr_alias_local.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] });
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
     }
+}
+
+/// Whether the listing loads `global` once, before its first call: what it reads after a call is that first value.
+fn read_once_first(asm: &[char], global: &str) -> bool {
+    let text: String = asm.iter().collect();
+    let (load, named) = (format!("%lo({global})("), format!("({global})"));
+    let (mut loads, mut called) = (0, false);
+    for line in text.lines() {
+        let code = line.rsplit("*/").next().unwrap_or("").trim();
+        let op = code.split_whitespace().next().unwrap_or("");
+        if op == "jal" || op == "jalr" {
+            called = true;
+        } else if code.contains(&named) && op != "lui" {
+            // another use of the address could read it again
+            if called || op != "lw" || !code.contains(&load) {
+                return false;
+            }
+            loads += 1;
+        }
+    }
+    loads == 1
 }
 
 #[cfg(test)]
@@ -103,15 +124,24 @@ mod tests {
     #[test]
     fn aliases_void_ptr_param() {
         let src = cs("s32 func(void *arg0) {\n    return M2C_FIELD(arg0, s32 *, 4);\n}\n");
-        let res = variants(&src, &cs("func"));
+        let res = variants(&src, &cs("func"), &[]);
         assert!(res.iter().any(|(_, t)| to_string(t).contains("void *__repair_hdr_arg0 = arg0;") && to_string(t).contains("M2C_FIELD(__repair_hdr_arg0,")));
     }
 
     #[test]
     fn a_global_is_copied_only_where_no_call_comes_before_a_use() {
         let kept = cs("extern void *D_1;\nvoid f(void) {\n    M2C_FIELD(D_1, s32 *, 4) = 1;\n    g();\n}\n");
-        assert_eq!(variants(&kept, &cs("f")).len(), 1);
+        assert_eq!(variants(&kept, &cs("f"), &[]).len(), 1);
         let src = cs("extern void *D_1;\nvoid f(void) {\n    g();\n    M2C_FIELD(D_1, s32 *, 4) = 1;\n}\n");
-        assert!(variants(&src, &cs("f")).is_empty());
+        assert!(variants(&src, &cs("f"), &[]).is_empty());
     }
+    #[test]
+    fn a_global_the_listing_reads_once_before_its_calls_is_copied() {
+        let src = cs("extern void *D_1;\nvoid f(void) {\n    g();\n    M2C_FIELD(D_1, s32 *, 4) = 1;\n}\n");
+        let made = |asm: &str| variants(&src, &cs("f"), &cs(asm)).len();
+        assert_eq!(made("lui $s0, %hi(D_1)\nlw $s0, %lo(D_1)($s0)\njal g\nnop\nsw $v0, 4($s0)\n"), 1);
+        assert_eq!(made("jal g\nnop\nlui $v0, %hi(D_1)\nlw $v0, %lo(D_1)($v0)\n"), 0);
+        assert_eq!(made("lw $s0, %lo(D_1)($s0)\njal g\nnop\nlw $v0, %lo(D_1)($v0)\n"), 0);
+    }
+
 }

@@ -170,6 +170,28 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
             if uses.is_empty() || uses[0] < at || at < declared {
                 continue;
             }
+            // the copy must be made on every way to a use: all in the block the loop stands in, and no `goto` past it
+            let mut open = vec![];
+            for i in part.opening..at {
+                match clean[i] {
+                    '{' => open.push(i),
+                    '}' => {
+                        open.pop();
+                    }
+                    _ => {}
+                }
+            }
+            let last = uses[uses.len() - 1];
+            if open.last().and_then(|&o| close(clean, o, '{', '}')).is_some_and(|end| end <= last) {
+                continue;
+            }
+            let skipped = finditer(&re_m(&format!(r"^[ \t]*({IDENT})[ \t]*:(?!:)")), clean, at, last).iter().any(|l| {
+                let label = text(&clean[l[2].unwrap()..l[3].unwrap()]);
+                re(&format!(r"\bgoto\s+{label}\b")).search(slice(clean, part.opening, at), 0).is_some()
+            });
+            if skipped {
+                continue;
+            }
             // inside an enclosing loop the copy would be taken again on every turn, which changes nothing: still one child
             let indent: String = clean[at..].iter().take_while(|&&c| c == ' ' || c == '\t').collect();
             let before = strip(slice(clean, part.opening, at));
@@ -267,4 +289,11 @@ mod tests {
         assert!(run("void f(s32 a) {\n    s32 i;\n    for (i = 0; i < 4; i++) {\n        a++;\n    }\n}\n").is_empty());
         assert!(run("void f(s32 a) {\n    a = 1;\n}\n").is_empty());
     }
+    #[test]
+    fn a_copy_inside_a_block_must_cover_every_use() {
+        let inside = "void f(s32 a, s32 n) {\n    s32 i;\n\n    if (n) {\n        for (i = 0; i < n; i++) {\n            h(a);\n        }\n    }\n}\n";
+        assert!(!run(inside).is_empty());
+        assert!(run(&inside.replace("    }\n}\n", "    }\n    g(a);\n}\n")).is_empty());
+    }
+
 }

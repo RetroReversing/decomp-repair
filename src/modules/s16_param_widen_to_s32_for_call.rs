@@ -9,7 +9,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "s16_param_widen_to_s32_for_call",
     families: &["s16_param_widen_to_s32_for_call"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 100,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -23,7 +23,12 @@ fn to_string(slice: &[char]) -> String {
     slice.iter().collect()
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    // where the target sign-extends a halfword anywhere, the narrow type may be the game's
+    let listing: String = asm.iter().collect();
+    if listing.is_empty() || re(r"\bsll\s+\$\w+,\s*\$\w+,\s*(?:16|0x10)\b").search(&cs(&listing), 0).is_some() {
+        return vec![];
+    }
     let Some(part) = view(source, name) else {
         return vec![];
     };
@@ -46,10 +51,13 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         let s16_end = s16_start + 3;
         let _param = to_string(group(clean, &m, 1));
         let mut edits = vec![(s16_start, s16_end, cs("s32"))];
-        // Also widen any `s16` in extern callee prototypes before the function.
-        let proto_pat = re(r"\bs16\b");
-        for pm in finditer(&proto_pat, clean, 0, sig_start) {
-            edits.push((pm[0].unwrap(), pm[1].unwrap(), cs("s32")));
+        // Also widen the `s16` parameters of callee prototypes: not a global, a member, a result or a pointee.
+        let prototype = re(r"(?m)^[ \t]*(?:[A-Za-z_]\w*[ \t*]+)+[A-Za-z_]\w*[ \t]*\(([^(){};]*)\)[ \t]*;");
+        let narrow = re(r"\bs16\b(?!\s*(?:[A-Za-z_]\w*\s*)?[*\[])");
+        for p in finditer(&prototype, clean, 0, sig_start) {
+            for pm in finditer(&narrow, clean, p[2].unwrap(), p[3].unwrap()) {
+                edits.push((pm[0].unwrap(), pm[1].unwrap(), cs("s32")));
+            }
         }
         edits.sort_by_key(|e| e.0);
         push(edit(source, &edits));
@@ -62,7 +70,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "s16_param_widen_to_s32_for_call.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]));
+            let v = variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] });
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
@@ -78,10 +86,20 @@ mod tests {
         let src = cs(
             "void callee(void *, s16);\ns32 func(void *arg0, s16 arg1) {\n    callee(arg0, arg1);\n    return 1;\n}\n",
         );
-        let res = variants(&src, &cs("func"));
+        let res = variants(&src, &cs("func"), &cs("jal callee\n"));
         assert!(res.iter().any(|(_, t)| {
             let s = to_string(t);
             s.contains("void callee(void *, s32);") && s.contains("s32 func(void *arg0, s32 arg1)")
         }));
     }
+    #[test]
+    fn globals_results_and_pointees_stay_narrow_and_a_sign_extension_stops_it() {
+        let src = cs("typedef s16 M2C_UNK16;\nextern s16 D_1;\ns16 g(s16 *, s16);\ns32 func(s16 a) {\n    return g(&D_1, a);\n}\n");
+        let out = variants(&src, &cs("func"), &cs("jal g\n"));
+        let t = to_string(&out[0].1);
+        assert!(t.contains("typedef s16 M2C_UNK16;\nextern s16 D_1;\ns16 g(s16 *, s32);\ns32 func(s32 a)"), "{t}");
+        assert!(variants(&src, &cs("func"), &cs("sll $t6, $a0, 16\n")).is_empty());
+        assert!(variants(&src, &cs("func"), &[]).is_empty());
+    }
+
 }

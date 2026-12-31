@@ -115,6 +115,17 @@ fn skip_ws_line(t: &[char], at: usize) -> usize {
     if t.get(i) == Some(&'\n') { i + 1 } else { at }
 }
 
+/// Whether no call and no assignment of `sym` can come between `from` and the last use: a loop or a jump there may bring
+/// any later one back.
+fn unchanged_until(clean: &[char], sym: &str, from: usize, last: usize, end: usize) -> bool {
+    let turns = re(r"\b(?:do|while|for|goto)\b").search(&clean[from..last], 0).is_some();
+    let region = &clean[from..if turns { end } else { last }];
+    // a name called, or anything called through an expression (`(*p)(`), a pointer cast's `*)(` aside
+    let call = re(r"(?<!\w)(?!(?:M2C_FIELD|M2C_BITWISE|sizeof|if|switch|return|while|for)\b)[A-Za-z_]\w*\s*\(|(?<!\*)\)\s*\(");
+    let set = re(&format!(r"(?<![\w.>]){sym}\s*(?:\+\+|--|(?:[-+*/%&|^]|<<|>>)?=(?!=))|(?&)\s*{sym}\b"));
+    call.search(region, 0).is_none() && set.search(region, 0).is_none()
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let Some((fn_start, _)) = find(source, name) else { return vec![] };
@@ -174,6 +185,16 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         // All remaining mentions must be read-only uses after the assignment.
         let uses = &mentions[2..];
         if uses.iter().any(|&(ua, ub)| ua <= semi || is_modified_or_addr_taken(clean, ua, ub)) {
+            continue;
+        }
+
+        // an address or a function stays what it is; a global's value may change before a use
+        let decayed = re(&format!(r"\b{sym}\s*[\[(]")).search(&clean[..part.opening], 0).is_some() || sym.starts_with("func_") || sym.starts_with("sub_");
+        if !rhs.contains('&') && !decayed && !unchanged_until(clean, &sym, semi + 1, uses.last().map_or(semi + 1, |u| u.1), part.end) {
+            continue;
+        }
+        // `&D` or a cast written before `[`, `.` or `->` would bind to what follows
+        if rhs != sym && uses.iter().any(|&(_, ub)| matches!(clean.get(skip_ws(clean, ub)), Some('[' | '.')) || clean[skip_ws(clean, ub)..].starts_with(&['-', '>'])) {
             continue;
         }
 
@@ -290,4 +311,14 @@ mod tests {
         );
         assert!(variants(&mut_src, &cs("f")).is_empty());
     }
+    #[test]
+    fn a_global_value_and_a_member_of_an_address_are_left_alone() {
+        let made = |line: &str, used: &str| variants(&cs(&format!("void f(s32 *p) {{\n    s32 v;\n    v = {line};\n    p[0] = {used};\n    p[1] = v;\n}}\n")), &cs("f")).len();
+        assert_eq!((made("D_1", "v"), made("&D_1", "v"), made("&D_1", "v[1]"), made("func_80001000", "v")), (1, 1, 0, 1));
+        let called = variants(&cs("void f(void) {\n    s32 v;\n    v = D_1;\n    g(v);\n    h(v);\n}\n"), &cs("f"));
+        assert!(called.is_empty());
+        let through = variants(&cs("void f(void (*p)(void)) {\n    s32 v;\n    v = D_1;\n    (*p)();\n    q[0] = v;\n    q[1] = v;\n}\n"), &cs("f"));
+        assert!(through.is_empty());
+    }
+
 }
