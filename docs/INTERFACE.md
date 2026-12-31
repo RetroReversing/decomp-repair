@@ -201,6 +201,11 @@ It also takes an object `{"contexts": [context, ...], "requests": [...]}` whose 
 object: a pass sends each function's source and header once rather than once per repair (a 20-function pass: 144 MB of JSON
 down to 5 MB), and the library parses and encodes them once. The answers are the same; an index with no context is a `request`
 error for that request.
+**Refused call-argument children.** A module name of `call_slots.refused` is no declared repair: `decomprepair_run_json` answers
+it with the children that the call-argument guard (`modules::call_slots`) refused of `context.source`, from the modules that drop
+arguments and from every rule. They may call a callee wrongly, so a caller keeps one only when it compiles byte-exact, and never
+as a best, a near match or a search root. No registry pass, search or other entry point returns them; an older library answers `unknown`.
+
 Which repairs exist, with their lanes, needs and order, is `decomprepair_registry_json(&out_len)`: one JSON array of objects (module, families, needs, order, lanes, archs, directives, sdk, rule, rust_only, params).
 
 **Stacks and threads.** Requests run on the library's own worker threads, each with a 256 MB stack (reserved, committed as used), so

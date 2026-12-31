@@ -423,10 +423,39 @@ fn sorted(calls: &[Vec<String>]) -> Vec<usize> {
     lengths
 }
 
+thread_local! {
+    // what `keeps` refuses on this thread while `refused_by` runs
+    static REFUSED: std::cell::RefCell<Option<Vec<Text>>> = const { std::cell::RefCell::new(None) };
+}
+
+/// Run `work` and also give back the children `keeps` refused meanwhile, on this thread. They are never proposals: the
+/// listing cannot always show that a register is no argument, so one of them may still be byte-exact, which is right by
+/// definition. A caller may judge them for that alone, and must drop every one that is not exact.
+pub fn refused_by<T>(work: impl FnOnce() -> T) -> (T, Vec<Text>) {
+    struct Clear;
+    impl Drop for Clear {
+        fn drop(&mut self) {
+            REFUSED.with(|r| *r.borrow_mut() = None);
+        }
+    }
+    let _clear = Clear; // (also when `work` panics: the library's workers live on)
+    REFUSED.with(|r| *r.borrow_mut() = Some(Vec::new()));
+    let done = work();
+    (done, REFUSED.with(|r| r.borrow_mut().take()).unwrap_or_default())
+}
+
 /// Whether `child` passes every function it calls at least what the target may pass it, wherever it passes fewer than
 /// `source` did. A call `child` no longer makes is not this check's.
 /// A listing with no `$` register is another processor's: not this check's.
 pub fn keeps(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bool {
+    let kept = passes_enough(source, child, name, asm);
+    if !kept {
+        REFUSED.with(|r| r.borrow_mut().as_mut().map(|refused| refused.push(child.to_vec())));
+    }
+    kept
+}
+
+fn passes_enough(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bool {
     if !asm.contains(&'$') {
         return true;
     }

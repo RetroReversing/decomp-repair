@@ -429,7 +429,8 @@ fn run_shared(request: &Value, shared: &[Result<Context, String>]) -> Value {
             Err(message) => return fail("request", message),
         },
     };
-    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| registry::run(module, ctx))) {
+    let run = || if module == crate::refused_calls::NAME { Ok(crate::refused_calls::children(ctx)) } else { registry::run(module, ctx) };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(run)) {
         Ok(Ok(children)) => {
             let children = children.into_iter().map(|(family, source)| Value::Map(vec![("family".into(), Value::str(family)), ("source".into(), Value::str(source))])).collect();
             answer(&tag, vec![("children".into(), Value::List(children))])

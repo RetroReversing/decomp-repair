@@ -12,6 +12,7 @@ pub mod value;
 pub mod registry;
 mod registry_data;
 pub mod propose;
+pub mod refused_calls;
 pub mod service;
 pub mod rule_registry;
 pub mod search;
