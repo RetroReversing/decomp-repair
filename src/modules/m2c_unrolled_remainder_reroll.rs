@@ -549,6 +549,19 @@ struct Function {
 }
 
 impl Function {
+    /// The locals the replaced text used: only these can have lost their last reader. Any other local that is only
+    /// written may be a stack slot something reads through an address (`sp2C` before `f(&sp28)`), and `sp..` names are
+    /// stack slots wherever they stand.
+    fn swept(&self, text: &[char], opening: usize, spans: &[(usize, usize)]) -> BTreeSet<String> {
+        let mut used = BTreeSet::new();
+        for (from, to) in spans {
+            let part: String = text[opening + from..opening + to].iter().collect();
+            used.extend(words(&part).into_iter().map(str::to_string));
+        }
+        used.retain(|v| self.locals.contains(v) && !self.addressed.contains(v) && !v.starts_with("sp"));
+        used
+    }
+
     fn read_outside(&self, from: usize, to: usize) -> BTreeSet<String> {
         self.reads.iter().filter(|(at, _)| *at < from || *at >= to).map(|(_, v)| v.clone()).collect()
     }
@@ -1871,6 +1884,7 @@ fn walking(
     found: &[Loop<'_>],
 ) -> Option<Vec<char>> {
     let mut edits = Vec::new();
+    let mut spans = Vec::new();
     for found in found {
         let body = found.body;
         let counter = found.counter.as_str();
@@ -1944,6 +1958,7 @@ fn walking(
             new.push_str(&format!("\n{indent}}}"));
         }
         if whole {
+            spans.push((from, to));
             edits.push((opening + from, opening + to, cs(&new)));
         }
     }
@@ -1954,7 +1969,7 @@ fn walking(
     let new_end = (end as isize + child.len() as isize - source.len() as isize) as usize;
     let text: String = child[opening..new_end].iter().collect();
     let mut full: Vec<char> = child[..opening].to_vec();
-    full.extend(drop_dead(&text, &function.locals, &function.params).chars());
+    full.extend(drop_dead(&text, &function.swept(clean, opening, &spans), &function.params).chars());
     full.extend_from_slice(&child[new_end..]);
     Some(full)
 }
@@ -2303,6 +2318,7 @@ fn rewrite(
     let mut pointers: BTreeMap<(String, String), String> = BTreeMap::new();
     let mut floats: Vec<String> = Vec::new();
     let mut edits = Vec::new();
+    let mut spans = Vec::new();
     let mut rounds = Vec::new();
     for found in found {
         let (from, to) = (found.start, found.end);
@@ -2373,6 +2389,7 @@ fn rewrite(
     for (found, mut effects, kept) in rounds {
         let index = if kept { found.counter.clone() } else { fresh_index.clone() };
         let span = (opening + found.start, opening + found.end);
+        spans.push((found.start, found.end));
         retype_effects(&mut effects, &unsigned, &plain_names);
         if form == Form::Floats {
             effects = stage_floats(&mut effects, &mut floats);
@@ -2461,7 +2478,7 @@ fn rewrite(
     let grown = child.len() as isize - source.len() as isize;
     let new_end = (end as isize + grown) as usize;
     let body: String = child[opening..new_end].iter().collect();
-    let body = drop_dead(&body, &function.locals, &function.params);
+    let body = drop_dead(&body, &function.swept(clean, opening, &spans), &function.params);
     let mut full: Vec<char> = child[..opening].to_vec();
     full.extend(body.chars());
     full.extend_from_slice(&child[new_end..]);
@@ -2733,6 +2750,16 @@ block_5:
         let children = run(&src, "f");
         assert_eq!(children.len(), 1, "{src}\n{children:?}");
         assert!(children[0].contains("var_t6 = *to;\n"), "{}", children[0]);
+    }
+
+    #[test]
+    fn a_stack_slot_that_is_only_written_stays() {
+        let src = COPY
+            .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    s8 sp1;\n    s8 buffer;\n")
+            .replace("var_a0 = to;\n", "var_a0 = to;\n    sp1 = 3;\n    buffer = 4;\n    g(&sp0);\n");
+        for child in run(&src, "f") {
+            assert!(child.contains("sp1 = 3;") && child.contains("buffer = 4;"), "{child}");
+        }
     }
 
     #[test]
