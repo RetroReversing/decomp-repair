@@ -315,12 +315,27 @@ pub fn variants(source: &[char], name: &[char], callees: &[char]) -> Vec<(String
     out
 }
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "callee_arity_trim",
+    families: &["callee_arity_trim"],
+    needs: &["source", "name", "callees", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "callee_arity_trim.variants" => {
             let callees = a.get(2).map_or(vec![], |c| text(c));
-            let r = variants(&text(a[0]), &text(a[1]), &callees);
+            let asm = a.get(3).map_or(vec![], |c| text(c));
+            let (source, name) = (text(a[0]), text(a[1]));
+            let mut r = variants(&source, &name, &callees);
+            // (a matched callee takes fewer parameters, and its caller may still have set the registers)
+            r.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&r, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,

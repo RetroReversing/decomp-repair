@@ -4,8 +4,10 @@
 //! function's best although it calls its callee wrongly: a constant in `$a2` and a fifth argument's stack word went
 //! that way. So an argument may go only where the target's code shows it cannot be one: on every MIPS O32 call to
 //! that callee its register or stack word is either not set on some way there since the last call (a compiler sets every
-//! argument on every way), or nothing sets it at all and the function has no parameter of its own to hand on. Anything
-//! else, a value the code also reads on the way (a temporary, or an argument used twice), keeps the argument.
+//! argument on every way), or nothing sets it at all and what the source passes there is not the function's own
+//! parameter of that place (no other value can be in an untouched register). Anything else, a value the code also reads
+//! on the way (a temporary, or an argument used twice), keeps the argument: in matched code four such values in five
+//! are arguments.
 //!
 //! The walk follows branches with their delay slots (a likely branch runs its slot only when taken); a jump table's
 //! cases are reached from the state at its `jr`. Float arguments take `$f12`/`$f14` in the first two places.
@@ -16,9 +18,11 @@ use super::{cs, escape};
 use std::collections::BTreeMap;
 
 type Text = Vec<char>;
+type Calls = BTreeMap<String, Vec<Vec<String>>>;
 
 const ARGS: [&str; 4] = ["a0", "a1", "a2", "a3"];
 const FA: [&str; 2] = ["f12", "f14"];
+const FA_NAMED: [&str; 2] = ["fa0", "fa1"]; // (spimdisasm's names for the two)
 const FIRST_STACK: usize = 6;
 const WORDS: usize = 12; // stack words 0x10..0x3c
 const SLOTS: usize = FIRST_STACK + WORDS;
@@ -126,7 +130,7 @@ impl Walk<'_> {
             if let Some(k) = ARGS.iter().position(|a| *a == w) {
                 state[k] = WRITTEN;
             }
-            if let Some(k) = FA.iter().position(|a| *a == w) {
+            if let Some(k) = FA.iter().position(|a| *a == w).or_else(|| FA_NAMED.iter().position(|a| *a == w)) {
                 state[4 + k] = WRITTEN;
             }
         }
@@ -153,6 +157,7 @@ fn calls(asm: &[char]) -> Vec<(String, State)> {
         let (write, store) = effect(ins);
         if let Some((_, _, r)) = store {
             let saved = r == "ra" || r == "fp" || r == "gp" || r.len() == 2 && r.starts_with('s') && r != "sp"
+                || r.starts_with("fs")
                 || r.starts_with('f') && r[1..].parse::<u32>().is_ok_and(|v| v >= 20);
             saves[i] = saved && !set.contains(r);
         }
@@ -263,19 +268,39 @@ fn arguments(clean: &[char], open: usize) -> Option<(Vec<(usize, usize)>, usize)
     None
 }
 
-fn words(clean: &[char], spans: &[(usize, usize)]) -> usize {
+/// The argument in each word the call passes: an 8-byte one takes two.
+fn words(clean: &[char], spans: &[(usize, usize)]) -> Vec<String> {
     let wide = re(r"^\s*\(\s*(?:f64|s64|u64|double|long\s+long)\s*\)");
-    spans.iter().map(|&(a, b)| 1 + wide.match_at(slice(clean, a, b), 0).is_some() as usize).sum()
+    spans
+        .iter()
+        .flat_map(|&(a, b)| {
+            let text: String = slice(clean, a, b).iter().collect();
+            vec![text; 1 + wide.match_at(slice(clean, a, b), 0).is_some() as usize]
+        })
+        .collect()
 }
 
 const NOT_CALLS: [&str; 13] = ["if", "while", "for", "switch", "return", "sizeof", "M2C_FIELD", "M2C_ERROR", "M2C_BITWISE", "M2C_BITS_F32", "M2C_PTR_FROM_F32", "__attribute__", "do"];
 
-/// The words each call of the function passes, by callee, in order: names, and `INDIRECT` for calls through pointers.
-fn passes(text: &[char], name: &[char]) -> Option<BTreeMap<String, Vec<usize>>> {
+/// What a call through a pointer is known by: the object and offset `M2C_FIELD` reads it from, so that a call a
+/// child takes out of another's arguments is not mistaken for that one; a cast says nothing of the pointer.
+fn pointer(clean: &[char], from: usize, close: usize) -> String {
+    let field = re(r"M2C_FIELD\s*\($");
+    if field.search(slice(clean, 0, from + 1), from.saturating_sub(12)).is_some() {
+        if let Some((spans, _)) = arguments(clean, from).filter(|(s, end)| s.len() == 3 && *end == close) {
+            let part = |k: usize| clean[spans[k].0..spans[k].1].iter().filter(|c| !c.is_whitespace()).collect::<String>();
+            return format!("{INDIRECT}:{}:{}", part(0), part(2));
+        }
+    }
+    INDIRECT.to_string()
+}
+
+/// The arguments each call of the function passes, word by word, by callee, in order: names, and `INDIRECT` for calls through pointers.
+fn passes(text: &[char], name: &[char]) -> Option<Calls> {
     let clean = blank(text);
     let (start, end) = find(text, name)?;
     let open = start + slice(&clean, start, end).iter().position(|&c| c == '{')?;
-    let mut out: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    let mut out = Calls::new();
     for m in finditer(&re(r"(?<![\w.>])([A-Za-z_]\w*)\s*\("), &clean, open, end) {
         let callee: String = slice(&clean, span(&m, 1).0, span(&m, 1).1).iter().collect();
         if !NOT_CALLS.contains(&callee.as_str()) {
@@ -296,7 +321,7 @@ fn passes(text: &[char], name: &[char]) -> Option<BTreeMap<String, Vec<usize>>> 
                 let inside: String = clean[from..i].iter().filter(|c| !c.is_whitespace()).collect();
                 if inside.contains("(*") {
                     if let Some((spans, _)) = arguments(&clean, next) {
-                        out.entry(INDIRECT.to_string()).or_default().push(words(&clean, &spans));
+                        out.entry(pointer(&clean, from, i)).or_default().push(words(&clean, &spans));
                     }
                 }
             }
@@ -306,22 +331,43 @@ fn passes(text: &[char], name: &[char]) -> Option<BTreeMap<String, Vec<usize>>> 
     Some(out)
 }
 
-/// The words of the function's own parameters, and whether any is a float.
-fn parameters(text: &[char], name: &[char]) -> (usize, bool) {
+/// The function's own parameter in each word (empty for a name that cannot be read), and whether any is a float.
+fn parameters(text: &[char], name: &[char]) -> (Vec<String>, bool) {
     let clean = blank(text);
-    let header = re(&format!(r"\b{}\s*\(([^;{{}}]*)\)\s*\{{", escape(name).iter().collect::<String>()));
-    let Some(m) = header.search(&clean, 0) else { return (4, true) };
+    let header = re(&format!(r"\b{}\s*\(((?:[^(){{}};]|\([^(){{}};]*\))*)\)\s*\{{", escape(name).iter().collect::<String>()));
+    let Some(m) = header.search(&clean, 0) else { return (vec![String::new(); 4], true) };
     let list: String = slice(&clean, span(&m, 1).0, span(&m, 1).1).iter().collect();
     let each: Vec<&str> = list.split(',').map(str::trim).filter(|p| !p.is_empty() && *p != "void").collect();
     let spelled = |p: &str, names: &[&str]| !p.contains('*') && p.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| names.contains(&w));
-    let count = each.iter().map(|p| 1 + spelled(p, &["f64", "s64", "u64", "double", "long"]) as usize).sum();
-    (count, each.iter().any(|p| spelled(p, &["f32", "f64", "float", "double"])))
+    let called = |p: &str| {
+        let simple = !p.contains(['(', '[']);
+        let last = p.rsplit(|c: char| !c.is_ascii_alphanumeric() && c != '_').next().unwrap_or("");
+        if simple { last.to_string() } else { String::new() }
+    };
+    let names = each.iter().flat_map(|p| vec![called(p); 1 + spelled(p, &["f64", "s64", "u64", "double", "long"]) as usize]);
+    (names.collect(), each.iter().any(|p| spelled(p, &["f32", "f64", "float", "double"])))
+}
+
+/// Whether `argument` may be the value the function was handed in `parameter`: its name, cast or not, or a local set to it.
+fn hands_on(argument: &str, parameter: &str, source: &str) -> bool {
+    if parameter.is_empty() {
+        return true;
+    }
+    let mut bare = argument.trim();
+    while bare.starts_with('(') {
+        let Some(end) = bare.find(')') else { break };
+        bare = bare[end + 1..].trim();
+    }
+    bare == parameter
+        || !bare.is_empty()
+            && bare.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            && re(&format!(r"\b{bare}\s*=\s*(?:\([^();]*\)\s*)?{parameter}\s*;")).search(&cs(source), 0).is_some()
 }
 
 /// The words a call to a callee may take, by the state at one of its calls: the places filled from the first on.
-fn needed(state: &State, own: (usize, bool), wide: bool) -> usize {
+fn needed(state: &State, hands: [bool; 4], floats: bool, wide: bool) -> usize {
     let maybe = |k: usize| {
-        let forwards = k < 4 && k < own.0 || (4..6).contains(&k) && own.1;
+        let forwards = k < 4 && hands[k] || (4..6).contains(&k) && floats;
         state[k] != 0 && state[k] & CLOBBERED == 0 && (state[k] & ENTRY == 0 || forwards)
     };
     let mut count = 0;
@@ -348,16 +394,20 @@ fn same_function(listed: &str, written: &str) -> bool {
 
 /// Whether `child` passes every function it calls at least what the target may pass it, wherever it passes fewer than
 /// `source` did. A call `child` no longer makes is not this check's.
+/// A listing with no `$` register is another processor's: not this check's.
 pub fn keeps(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bool {
+    if !asm.contains(&'$') {
+        return true;
+    }
     let (Some(before), Some(after)) = (passes(source, name), passes(child, name)) else { return false };
     let fewer: Vec<(&String, usize)> = before
         .iter()
         .filter_map(|(callee, was)| {
             let now = after.get(callee)?;
             let dropped = if was.len() == now.len() {
-                was.iter().zip(now).filter(|(w, n)| n < w).map(|(_, n)| *n).min()
+                was.iter().zip(now).filter(|(w, n)| n.len() < w.len()).map(|(_, n)| n.len()).min()
             } else {
-                now.iter().min().filter(|n| *n < was.iter().min().unwrap_or(&0)).copied()
+                now.iter().map(Vec::len).min().filter(|n| *n < was.iter().map(Vec::len).min().unwrap_or(0))
             };
             Some((callee, dropped?))
         })
@@ -371,15 +421,19 @@ pub fn keeps(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bo
     let wide = re(r"\b(?:f64|s64|u64|double)\b").search(&cs(&clean), 0).is_some();
     fewer.into_iter().all(|(callee, now)| {
         let e: String = escape(&cs(callee)).iter().collect();
-        if callee != INDIRECT && re(&format!(r"\b{e}\s*\([^;{{}}]*\.\.\.")).search(&cs(&clean), 0).is_some() {
+        let indirect = callee.starts_with(INDIRECT);
+        if !indirect && re(&format!(r"\b{e}\s*\([^;{{}}]*\.\.\.")).search(&cs(&clean), 0).is_some() {
             return false;
         }
         // (a name the listing does not call may be a pointer the source calls: then every call through a register)
         let mut theirs: Vec<&State> = sites.iter().filter(|(c, _)| same_function(c, callee)).map(|(_, s)| s).collect();
-        if theirs.is_empty() && !re(&format!(r"(?m)^[\w \t*]+\b{e}\s*\(")).search(&cs(&clean), 0).is_some() {
+        if theirs.is_empty() && (indirect || !re(&format!(r"(?m)^[\w \t*]+\b{e}\s*\(")).search(&cs(&clean), 0).is_some()) {
             theirs = sites.iter().filter(|(c, _)| c == INDIRECT).map(|(_, s)| s).collect();
         }
-        !theirs.is_empty() && theirs.iter().all(|s| needed(s, own, wide) <= now)
+        let hands: [bool; 4] = std::array::from_fn(|k| {
+            own.0.get(k).is_some_and(|p| before[callee].iter().any(|call| call.get(k).is_some_and(|a| hands_on(a, p, &clean))))
+        });
+        !theirs.is_empty() && theirs.iter().all(|s| needed(s, hands, own.1, wide) <= now)
     })
 }
 
@@ -411,6 +465,11 @@ mod tests {
         let three = "void f(s32 arg0, s32 arg1, s32 arg2) {\n    g(arg0, 1, arg2);\n}\n";
         let two = "void f(s32 arg0, s32 arg1, s32 arg2) {\n    g(arg0, 1);\n}\n";
         assert!(!kept(three, two, asm));
+        assert!(!kept(&three.replace("1, arg2", "1, (s32) arg2"), two, asm));
+        let copied = "void f(s32 arg0, s32 arg1, s32 arg2) {\n    s32 t;\n    t = arg2;\n    g(arg0, 1, t);\n}\n";
+        assert!(!kept(copied, two, asm));
+        // an untouched register holds the parameter or nothing: any other value there was never passed
+        assert!(kept(&three.replace("1, arg2", "1, arg1"), two, asm));
     }
 
     #[test]
@@ -453,8 +512,25 @@ mod tests {
     }
 
     #[test]
+    fn float_registers_by_their_names_keep_the_stack_words_after_them() {
+        let source = "void f(void *p) {\n    g(a, b, c, &x, &y);\n}\n";
+        let child = "void f(void *p) {\n    g(a, b, c);\n}\n";
+        let asm = "jal h\n nop\n lwc1 $fa0, 0x0($s2)\n lwc1 $fa1, 0x4($s2)\n lw $a2, 0x8($s2)\n addiu $a3, $sp, 0x20\n jal g\n sw $v0, 0x10($sp)\n";
+        assert!(!kept(source, child, asm));
+    }
+
+    #[test]
+    fn a_call_taken_out_of_a_pointer_call_s_arguments_does_not_hide_the_one_dropped() {
+        let source = "void f(void *p) {\n    M2C_FIELD(p, void (**)(s32, s32), 4)(1, M2C_FIELD(p, s32 (**)(s32), 8)(2));\n}\n";
+        let child = "void f(void *p) {\n    M2C_FIELD(p, void (**)(s32), 4)(1);\n}\n";
+        let asm = "lw $v0, 0x8($a0)\n jalr $v0\n addiu $a0, $zero, 2\n lw $v0, 0x4($s0)\n or $a1, $v0, $zero\n jalr $v0\n addiu $a0, $zero, 1\n";
+        assert!(!kept(source, child, asm));
+    }
+
+    #[test]
     fn a_callee_the_listing_does_not_name_and_a_variadic_one_keep_everything() {
-        assert!(!kept(THREE, TWO, "jal other\n nop\n"));
+        assert!(!kept(THREE, TWO, "jal other\n addiu $a0, $zero, 1\n"));
+        assert!(kept(THREE, TWO, "bl other\n nop\n")); // (another processor's listing)
         let source = "s32 g(s32, ...);\nvoid f(void) {\n    g(1, 2);\n}\n";
         assert!(!kept(source, &source.replace("g(1, 2)", "g(1)"), "jal g\n addiu $a0, $zero, 1\n"));
     }
