@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "existing_unused_char_pointer_carrier",
-  "description": "A used char-pointer local written and read through an existing unused char-pointer carrier declared beside it (`char *selected, *spare;`). Keep the complete declaration block and replace only selected identifier uses by spare. Neither pointer object may be addressed, the spare must be completely unmentioned after the declaration, and shadowed/member/macro/assembly cases are refused. IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul -woff 649,838,712: a 386-instruction N64 player-death message routine retained every instruction and changed eleven format-pointer stack offsets to the native home, 11 -> 0. Both locals came from the complete public counterpart; no unused declaration was invented or removed. Original local-name identity is unknown. Existing pointer merging families remove a declaration or require two used values, which changes this frame.",
+  "description": "QUARANTINED pending a source/header macro-aware rename guard: a macro can hide a read of the old carrier. The always-failing required site below prevents every proposal, including headers the JSON engine cannot inspect. A used char-pointer local written and read through an existing unused char-pointer carrier declared beside it (`char *selected, *spare;`). Keep the complete declaration block and replace only selected identifier uses by spare. Neither pointer object may be addressed, the spare must be completely unmentioned after the declaration, and shadowed/member/macro/assembly cases are refused. IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul -woff 649,838,712: a 386-instruction N64 player-death message routine retained every instruction and changed eleven format-pointer stack offsets to the native home, 11 -> 0. Both locals came from the complete public counterpart; no unused declaration was invented or removed. Original local-name identity is unknown. Existing pointer merging families remove a declaration or require two used values, which changes this frame.",
   "families": [
     "existing_unused_char_pointer_carrier"
   ],
@@ -35,6 +35,13 @@
           "replace": "{spare}"
         }
       ]
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<quarantined>(?!))",
+      "present": true,
+      "required": true,
+      "replace": "{quarantined}"
     }
   ],
   "children": {
