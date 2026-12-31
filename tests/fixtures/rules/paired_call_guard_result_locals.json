@@ -1,0 +1,47 @@
+[
+  {
+    "name": "pair",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) return;\n    output(o, v);\n}\n",
+    "children": 1
+  },
+  {
+    "name": "rename",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 extent(f32 *);\ns32 test_pair(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (extent(d) > 42.0f) return;\n    if (!test_pair(a, b)) return;\n    output(o, v);\n}\n",
+    "children": 1
+  },
+  {
+    "name": "missing_pair",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (measure(d) > 42.0f) return;\n    output(o, v);\n}\n",
+    "children": 0
+  },
+  {
+    "name": "used_length",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    length = 3;\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) return;\n    output(o, v);\n}\n",
+    "children": 0
+  },
+  {
+    "name": "used_can_hit",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) return;\n    output(can_hit, v);\n}\n",
+    "children": 0
+  },
+  {
+    "name": "parameter_collision",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(float length) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) return;\n    output(o, v);\n}\n",
+    "children": 0
+  },
+  {
+    "name": "nonreturn",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) output(o,v);\n    output(o, v);\n}\n",
+    "children": 0
+  },
+  {
+    "name": "goto",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    goto label; label: initialize(d);\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) return;\n    output(o, v);\n}\n",
+    "children": 0
+  },
+  {
+    "name": "volatile",
+    "source": "typedef float f32;\ntypedef int s32;\nf32 measure(f32 *);\ns32 visible(void *, void *);\nvoid sample(void) {\n    volatile f32 damage;\n    f32 d[3];\n    f32 o[3];\n    f32 v[3];\n    initialize(d);\n    if (measure(d) > 42.0f) return;\n    if (!visible(a, b)) return;\n    output(o, v);\n}\n",
+    "children": 0
+  }
+]

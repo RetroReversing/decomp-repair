@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "id": "paired_call_guard_result_locals",
+  "description": "Stage both results of adjacent distance/predicate guard calls into used locals: float length = distance(..); if (length > K) return; and integer can_hit = predicate(..); if (!can_hit) return. Append their declarations after existing real float/vector locals. A controlled IDO 5.3 -O2 -mips1 callback improved 11 to 0 with both results staged; no unused storage is introduced. Proposes C for the judge, without assigning a compiler-causality explanation. Existing guard_call_result_in_later_local reuses later integer locals, so it does not cover this joint float/integer declaration shape.",
+  "families": [
+    "paired_call_guard_result_locals"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<sig>(?![\\s\\S]*\\b(?:length|can_hit)\\b)[^()]+)\\Z",
+      "required": true,
+      "replace": "{sig}",
+      "present": true
+    },
+    {
+      "match": "(?P<decls>^[ \\t]+(?:f32|float|s32|int)\\s+[^{}=]*?;[ \\t]*\\n)(?![ \\t]+(?:f32|float|s32|int)\\b)(?P<mid>[\\s\\S]*?)^(?P<lead>[ \\t]*)if\\s*\\(\\s*(?P<f>@IDENT@)(?P<a>@PARENS@)\\s*>\\s*(?P<k>[0-9]+(?:\\.[0-9]+)?[fF]?)\\s*\\)\\s*return\\s*;\\n[ \\t]*if\\s*\\(\\s*!\\s*(?P<g>@IDENT@)(?P<b>@PARENS@)\\s*\\)\\s*return\\s*;",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "\\b(?:length|can_hit)\\b"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:length|can_hit|volatile|goto|asm|__asm__)\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:length|can_hit|goto|asm|__asm__)\\b"
+          }
+        },
+        {
+          "not_volatile": "f"
+        },
+        {
+          "not_volatile": "g"
+        }
+      ],
+      "replace": "{decls}{lead}f32 length;\n{lead}s32 can_hit;\n{mid}{lead}length = {f}{a};\n{lead}if (length > {k}) return;\n{lead}can_hit = {g}{b};\n{lead}if (!can_hit) return;",
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "paired_call_guard_result_locals"
+  }
+}
