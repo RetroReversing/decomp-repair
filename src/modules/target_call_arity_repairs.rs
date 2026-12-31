@@ -766,7 +766,14 @@ fn merged(source: &[char], name: &[char], asm: &[char], consumed: bool, through:
 }
 
 /// `variants(source, name, asm)`.
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> R<Out> {
+    let mut out = unguarded(source, name, asm)?;
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    Some(out)
+}
+
+fn unguarded(source: &[char], name: &[char], asm: &[char]) -> R<Out> {
     let Some(sp) = find(source, name) else { return Some(vec![]) };
     if asm.is_empty() {
         return Some(vec![]);

@@ -40,7 +40,20 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     variants_with_contracts(source, name, &[], &[], &[])
 }
 
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants_with_contracts(
+    source: &[char],
+    name: &[char],
+    asm: &[char],
+    header: &[char],
+    callees: &[char],
+) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = unguarded(source, name, asm, header, callees);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(
     source: &[char],
     name: &[char],
     asm: &[char],

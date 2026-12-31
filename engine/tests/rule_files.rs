@@ -2861,7 +2861,7 @@ fn drafts_read_back_from_the_comparison_are_not_rewritten_into_another_program()
     let untouched = "extern s32 g(void *);\nvoid f(void *arg1) {\n    s32 a;\n    g(&D_1);\n}\n";
     let id = "untouched_first_argument_into_first_call";
     let handed = |asm: &str| made(id, untouched, asm).iter().any(|c| c.1.contains("g(arg0, "));
-    assert!(handed("addu $s0, $a1, $zero\njal g\nnop\n"));
+    assert!(handed("addu $s0, $a1, $zero\nlui $a1, %hi(D_1)\njal g\naddiu $a1, $a1, %lo(D_1)\n"));
     assert!(!handed("addu $s0, $a1, $zero\nlui $a0, %hi(D_1)\njal g\nnop\n"));
     assert!(!handed("addu $s0, $a1, $zero\njal g\naddiu $a0, $zero, 1\n"));
     // a function with no parameter keeps its calls

@@ -11,7 +11,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "index_expression_argument",
     families: &["index_expression_argument"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 209,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -39,7 +39,14 @@ fn closing(text: &[char], open: usize) -> Option<usize> {
     None
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let mut out = unguarded(source, name);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let end = part.end.min(part.clean.len());
     let head = &part.clean[..part.opening];
@@ -89,7 +96,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "index_expression_argument.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "index_expression_argument.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or(""))), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -100,7 +107,7 @@ mod tests {
 
     #[test]
     fn the_index_follows() {
-        let out = variants(&cs("void g(void *, s32);\nvoid f(void *a) {\n    g(a, M2C_FIELD(((M2C_FIELD(a, s32 *, 0x2C) * 4) + a), s32 *, 0x1C));\n}\n"), &cs("f"));
+        let out = variants(&cs("void g(void *, s32);\nvoid f(void *a) {\n    g(a, M2C_FIELD(((M2C_FIELD(a, s32 *, 0x2C) * 4) + a), s32 *, 0x1C));\n}\n"), &cs("f"), &[]);
         assert_eq!(out[0].1.iter().collect::<String>(), "void g(void *, s32, s32);\nvoid f(void *a) {\n    g(a, M2C_FIELD(((M2C_FIELD(a, s32 *, 0x2C) * 4) + a), s32 *, 0x1C), M2C_FIELD(a, s32 *, 0x2C));\n}\n");
     }
 }

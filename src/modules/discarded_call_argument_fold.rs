@@ -26,7 +26,7 @@ const NOT_CALLS: [&str; 9] = ["if", "while", "for", "switch", "return", "sizeof"
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: FAMILY,
     families: &[FAMILY],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 435,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -140,7 +140,14 @@ fn arguments(t: &[u8], open: usize, close: usize) -> Vec<(usize, usize)> {
     spans
 }
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
+    let mut out = unguarded(source, name);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else { return vec![] };
     let text: String = part.source.iter().collect();
     let clean: String = part.clean.iter().collect();
@@ -223,7 +230,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "discarded_call_argument_fold.variants" => {
-            Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)])))
+            Some(list(&variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or(""))), |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
     }
@@ -236,7 +243,7 @@ mod tests {
     const BEST: &str = "void f(s32 arg0) {\n    s32 sp3C;\n\n    sp3C = (s32)alloc(size((s32)D_5B9AB0, arg0));\n    size((s32)D_5B9AB0, arg0);\n    log((s32)D_228, (s32)D_264, size((s32)D_5B9AB0, arg0), now(), sp3C, now());\n    load((s32)D_5B9AB0, sp3C, arg0);\n}\n";
 
     fn children(src: &str) -> Vec<String> {
-        variants(&cs(src), &cs("f")).into_iter().map(|(_, c)| c.into_iter().collect()).collect()
+        variants(&cs(src), &cs("f"), &[]).into_iter().map(|(_, c)| c.into_iter().collect()).collect()
     }
 
     #[test]

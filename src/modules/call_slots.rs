@@ -12,6 +12,9 @@
 //! The walk follows branches with their delay slots (a likely branch runs its slot only when taken); a jump table's
 //! cases are reached from the state at its `jr`. Float arguments take `$f12`/`$f14` in the first two places.
 //! A callee the listing does not call by that name, and a variadic one, keep every argument.
+//!
+//! The same reading holds a repair that gives a call an argument (`gains_fit`): no call may pass more than the target
+//! may pass there. A value left over from an earlier call, or a register nothing sets, was never an argument.
 use super::csource::{blank, find};
 use super::pattern_repairs::{finditer, re, slice, span};
 use super::{cs, escape};
@@ -503,6 +506,79 @@ fn passes_enough(source: &[char], child: &[char], name: &[char], asm: &[char]) -
     })
 }
 
+/// The words a call may take at most: `needed`, and the two cases it undercounts, where the first arguments are floats
+/// in `$f12`/`$f14` (the integer registers after them are no gap, and a double takes two words).
+fn may_take(state: &State, hands: [bool; 4], floats: bool, wide: bool) -> usize {
+    let mut may = needed(state, hands, floats, wide);
+    let float = |k: usize| state[4 + k] != 0 && state[4 + k] & CLOBBERED == 0 && (state[4 + k] & ENTRY == 0 || floats);
+    if float(0) || float(1) {
+        let mut run = 0;
+        while run < 4 && (state[run] != 0 && state[run] & CLOBBERED == 0 && (state[run] & ENTRY == 0 || hands[run]) || run < 2 && float(run) || wide && float(run / 2)) {
+            run += 1;
+        }
+        may = may.max(run);
+        if may == 4 {
+            for word in 0..WORDS {
+                let at = state[FIRST_STACK + word];
+                if at == 0 || at & (CLOBBERED | ENTRY) != 0 {
+                    break;
+                }
+                may = may.max(5 + word);
+            }
+        }
+    }
+    // A word stored at `0x10($sp)` for the call and read by nothing is a fifth argument (and so on), whatever the
+    // registers before it show: they may be the caller's own, handed on.
+    let stacked = (0..WORDS).take_while(|&w| state[FIRST_STACK + w] == WRITTEN).count();
+    if stacked > 0 {
+        may = may.max(4 + stacked);
+    }
+    may
+}
+
+/// Whether `child` passes no call more than the target may pass it, wherever it passes more than `source` did. A repair
+/// that gives a call an argument the target never sets (a register left over from an earlier call, or one nothing sets)
+/// writes another program, which can score lower and replace a right one. A callee the listing does not call keeps what
+/// the child gives it, and a listing with no `$` register is another processor's: not this check's.
+pub fn gains_fit(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bool {
+    if !asm.contains(&'$') {
+        return true;
+    }
+    let (Some(before), Some(after)) = (passes(source, name), passes(child, name)) else { return true };
+    let grown: Vec<(&String, usize)> = after
+        .iter()
+        .filter_map(|(callee, now)| {
+            let (was, now) = (sorted(before.get(callee)?), sorted(now));
+            let most = if was.len() == now.len() {
+                was.iter().zip(&now).filter(|(w, n)| n > w).map(|(_, &n)| n).max()
+            } else {
+                now.last().copied().filter(|&n| n > was.last().copied().unwrap_or(0))
+            };
+            Some((callee, most?))
+        })
+        .collect();
+    if grown.is_empty() {
+        return true;
+    }
+    let sites = calls(asm);
+    let own = parameters(child, name); // (a parameter the child adds, to hand it on, counts)
+    let clean: String = blank(child).iter().collect();
+    let wide = re(r"\b(?:f64|s64|u64|double)\b").search(&cs(&clean), 0).is_some();
+    grown.into_iter().all(|(callee, most)| {
+        let e: String = escape(&cs(callee)).iter().collect();
+        let mut theirs: Vec<&State> = sites.iter().filter(|(c, _)| same_function(c, callee)).map(|(_, s)| s).collect();
+        // (a pointer the source calls by name is not in the listing by it: then every call through a register)
+        let pointed = re(&format!(r"\(\s*\*\s*{e}\s*\)\s*\(")).search(&cs(&clean), 0).is_some();
+        if theirs.is_empty() && (callee.starts_with(INDIRECT) || pointed || re(&format!(r"(?m)^[\w \t*]+\b{e}\s*\(")).search(&cs(&clean), 0).is_none()) {
+            theirs = sites.iter().filter(|(c, _)| c == INDIRECT).map(|(_, s)| s).collect();
+        }
+        let hands: [bool; 4] = std::array::from_fn(|k| {
+            own.0.get(k).is_some_and(|p| after[callee].iter().any(|call| call.get(k).is_some_and(|a| hands_on(a, p, &clean))))
+        });
+        theirs.is_empty() || theirs.iter().any(|s| may_take(s, hands, own.1, wide) >= most)
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -513,6 +589,53 @@ mod tests {
 
     const THREE: &str = "s32 g(s32, s32, s32);\nvoid f(s32 arg0) {\n    g(arg0, 1, 1);\n}\n";
     const TWO: &str = "s32 g(s32, s32);\nvoid f(s32 arg0) {\n    g(arg0, 1);\n}\n";
+
+    fn fits(source: &str, child: &str, asm: &str) -> bool {
+        gains_fit(&cs(source), &cs(child), &cs("f"), &cs(asm))
+    }
+
+    #[test]
+    fn an_argument_the_target_sets_may_be_added() {
+        let asm = "jal h\n nop\n or $a0, $s0, $zero\n addiu $a1, $zero, 0x1\n jal g\n addiu $a2, $zero, 0x1\n";
+        assert!(fits(TWO, THREE, asm));
+    }
+
+    #[test]
+    fn an_argument_the_target_never_sets_is_not_added() {
+        // nothing writes $a2 since the last call: what it holds is that callee's leftover
+        let asm = "addiu $a2, $zero, 0x1\n jal h\n nop\n jal g\n addiu $a1, $zero, 0x1\n";
+        assert!(!fits(TWO, THREE, asm));
+        // and nothing writes it at all, where the source hands on no parameter of that place
+        assert!(!fits(TWO, THREE, "addiu $a1, $zero, 0x1\n jal g\n nop\n"));
+        // the callee by another processor's listing, or one the listing does not call, is not this check's
+        assert!(fits(TWO, THREE, "bl g\n nop\n"));
+        assert!(fits(TWO, THREE, "jal other\n nop\n"));
+    }
+
+    #[test]
+    fn a_parameter_handed_on_in_its_own_place_may_be_added() {
+        let two = "void f(s32 arg0, s32 arg1) {\n    g(arg0);\n}\n";
+        let asm = "jal g\n move $s0, $zero\n";
+        assert!(fits(two, "void f(s32 arg0, s32 arg1) {\n    g(arg0, arg1);\n}\n", asm));
+        // the parameter may be one the child adds
+        assert!(fits("void f(s32 arg0) {\n    g(arg0);\n}\n", "void f(s32 arg0, s32 arg1) {\n    g(arg0, arg1);\n}\n", asm));
+        // in another place it is not there
+        assert!(!fits(two, "void f(s32 arg0, s32 arg1) {\n    g(arg1, arg0);\n}\n", "jal h\n move $s0, $zero\n jal g\n nop\n"));
+    }
+
+    #[test]
+    fn a_stack_word_set_for_the_call_shows_the_places_before_it() {
+        let child = "void f(s32 arg0, s32 arg1) {\n    g(arg0, arg1, 2, D, 0);\n}\n";
+        assert!(fits("void f(s32 arg0, s32 arg1) {\n    g(arg1, 2, 0);\n}\n", child, "addiu $a2, $zero, 2\n jal g\n sw $zero, 0x10($sp)\n"));
+    }
+
+    #[test]
+    fn integers_after_floats_and_doubles_may_be_added() {
+        let one = "void f(f32 arg0) {\n    g(arg0);\n}\n";
+        assert!(fits(one, "void f(f32 arg0) {\n    g(arg0, D);\n}\n", "lwc1 $fa1, 0x0($a1)\n jal g\n nop\n"));
+        let asm = "cvt.d.s $fa1, $ft1\n jal g\n cvt.d.s $fa0, $ft0\n";
+        assert!(fits("void f(void) {\n    g((f64) a);\n}\n", "void f(void) {\n    g((f64) a, (f64) b);\n}\n", asm));
+    }
 
     #[test]
     fn a_constant_the_target_sets_stays() {
