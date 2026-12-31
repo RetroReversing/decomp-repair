@@ -31,11 +31,16 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         let calls = re(&format!(r"(?<![\w.>]){callee}\s*\([^;\n]*, ([A-Za-z_]\w*)\);")).find_all(body);
         let [call] = &calls[..] else { continue };
         let fed: String = body[call[2].unwrap()..call[3].unwrap()].iter().collect();
-        // the listing sets no register for it: a stacked argument, or no listing, shows nothing either way
+        // a declared local the function never names elsewhere holds nothing: no call can depend on it (m2c declares one
+        // for a register a struct copy left behind, which the listing then shows as set)
+        let named = re(&format!(r"(?<![\w.>]){fed}\b")).find_all(body).len();
+        let declared = re_m(&format!(r"^[ \t]*(?!(?:return|goto|static|extern)\b)[A-Za-z_]\w*(?: \*)?\s*\*?\b{fed};")).search(body, 0).is_some();
+        let never_written = named == 2 && declared;
+        // otherwise the listing sets no register for it: a stacked argument, or no listing, shows nothing either way
         let position = head[proto[4].unwrap()..proto[5].unwrap()].iter().filter(|&&c| c == ',').count() + 1;
         let listed = super::call_arity_from_registers::calls(asm);
         let mut sites = listed.iter().filter(|c| c.0 == callee).peekable();
-        if position > 3 || sites.peek().is_none() || sites.any(|c| c.1[position].is_some()) {
+        if !never_written && (position > 3 || sites.peek().is_none() || sites.any(|c| c.1[position].is_some())) {
             continue;
         }
         let mut child = source.to_vec();
@@ -90,5 +95,22 @@ mod tests {
     fn the_argument_and_its_feeders_go() {
         let out = variants(&cs("s16 g(s32, u16 *);\nvoid f(void) {\n    u16 *q;\n    u16 *t;\n\n    t = x;\n    q = t;\n    y = g(i, q);\n}\n"), &cs("f"), &cs("jal g\nnop\n"));
         assert_eq!(out[0].1.iter().collect::<String>(), "s16 g(s32);\nvoid f(void) {\n\n    y = g(i);\n}\n");
+    }
+
+    #[test]
+    fn a_local_nothing_writes_goes_though_its_register_is_set() {
+        let asm = cs("lw $a2, 4($a1)\nsw $a2, 4($a0)\njal g\nnop\n");
+        let out = variants(&cs("void g(void *, void *, s32);\nvoid f(void *a, void *b) {\n    s32 left;\n\n    g(a, b, left);\n}\n"), &cs("f"), &asm);
+        assert_eq!(out[0].1.iter().collect::<String>(), "void g(void *, void *);\nvoid f(void *a, void *b) {\n\n    g(a, b);\n}\n");
+    }
+
+    #[test]
+    fn a_value_the_function_gives_or_keeps_stays() {
+        let asm = cs("lw $a2, 4($a1)\njal g\nnop\n");
+        for body in ["    s32 v;\n\n    v = x;\n    g(a, b, v);\n", "    s32 v;\n\n    fill(&v);\n    g(a, b, v);\n",
+                     "    static s32 v;\n\n    g(a, b, v);\n", "    g(a, b, v);\n    return v;\n"] {
+            let source = format!("void g(void *, void *, s32);\ns32 f(void *a, void *b) {{\n{body}}}\n");
+            assert!(variants(&cs(&source), &cs("f"), &asm).is_empty(), "{body}");
+        }
     }
 }

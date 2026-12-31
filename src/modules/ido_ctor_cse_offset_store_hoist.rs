@@ -32,6 +32,8 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "ido_ctor_cse_offset_store_hoist";
 const LIMIT: usize = 8;
+/// The address of a member; group 1 is the pointer.
+const MEMBER_ADDRESS: &str = r"(?&)\s*([A-Za-z_]\w*)\s*->\s*[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*";
 
 const KEYWORDS: &[&str] = &[
     "return", "goto", "else", "typedef", "extern", "static", "volatile", "struct", "union",
@@ -109,9 +111,26 @@ fn normalize_expr(s: &[char]) -> String {
 }
 
 fn is_pointer_offset_expr(rhs: &str) -> bool {
-    // a read of memory gives another value once something is stored there
-    let load = re(r"(?:^|[(+\-=&|])\s*\*|\[|->|M2C_FIELD").search(&cs(rhs), 0).is_some();
+    // a read of memory gives another value once something is stored there; a member's address (`&p->x`, not through a
+    // second pointer or an index) reads nothing
+    let mut left = cs(rhs);
+    for m in finditer(&re(MEMBER_ADDRESS), &cs(rhs), 0, rhs.chars().count()).into_iter().rev() {
+        left.splice(m[0].unwrap()..m[1].unwrap(), cs("A"));
+    }
+    let load = re(r"(?:^|[(+\-=&|])\s*\*|\[|->|M2C_FIELD").search(&left, 0).is_some();
     (rhs.contains('+') || rhs.contains('-')) && !rhs.contains(';') && !rhs.contains(',') && !load
+}
+
+/// Whether a pointer `rhs` takes a member's address through is given another value after `semi`: the address written
+/// again further down would then be another one.
+fn member_base_written(rhs: &str, clean: &[char], semi: usize, end: usize) -> bool {
+    let rhs = cs(rhs);
+    finditer(&re(MEMBER_ADDRESS), &rhs, 0, rhs.len()).into_iter().any(|m| {
+        let base = text(&rhs, m[2].unwrap(), m[3].unwrap());
+        re(&format!(r"(?<![\w.>]){base}\s*(?:(?:[-+|^*/%]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--)\s*{base}\b|(?&)\s*{base}\b(?!\s*->)"))
+            .search(slice(clean, semi, end), 0)
+            .is_some()
+    })
 }
 
 /// Unwrap single-line `do { ... } while (0);` wrappers inside the function body.
@@ -228,7 +247,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         };
         let (ra, rb) = trim_span(clean, eq + 1, semi);
         let rhs = text(source, ra, rb);
-        if !is_pointer_offset_expr(&rhs) {
+        if !is_pointer_offset_expr(&rhs) || member_base_written(&rhs, clean, semi, part.end) {
             continue;
         }
         let rhs_norm = normalize_expr(&cs(&rhs));
@@ -411,5 +430,21 @@ mod tests {
         assert!(is_pointer_offset_expr("(u8 *)arg0 + 0xF0"));
         assert!(!is_pointer_offset_expr("*(s32 *)(D_1 + 0x20)"));
         assert!(!is_pointer_offset_expr("M2C_FIELD(arg0, s32 *, 4) + 1"));
+    }
+
+    #[test]
+    fn a_members_address_is_an_offset_and_reads_nothing() {
+        assert!(is_pointer_offset_expr("&arg0->unkF0"));
+        assert!(is_pointer_offset_expr("(void *) &arg0->pos.x"));
+        assert!(!is_pointer_offset_expr("&arg0->next->unkF0"));
+        assert!(!is_pointer_offset_expr("&arg0->rows[2]"));
+        assert!(!is_pointer_offset_expr("flags & arg0->mask"));
+        let body = |middle: &str| {
+            cs(&format!("void *f(Obj *arg0) {{\n    void *sp24;\n\n    sp24 = &arg0->unkF0;\n    Run(&arg0->unkF0, 1);\n{middle}    arg0->ptr = sp24;\n    return 0;\n}}\n"))
+        };
+        let out = variants(&body("    Other(2);\n"), &cs("f"));
+        let first: String = out[0].1.iter().collect();
+        assert!(first.contains("arg0->ptr = &arg0->unkF0;") && !first.contains("sp24"), "{first}");
+        assert!(variants(&body("    arg0 = Next();\n"), &cs("f")).is_empty());
     }
 }
