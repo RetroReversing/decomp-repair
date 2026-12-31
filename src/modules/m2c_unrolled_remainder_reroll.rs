@@ -1837,12 +1837,30 @@ fn widen<'a>(function: &Function, found: &mut Loop<'a>, parent: &'a Stmt) {
         return;
     }
     let mut count = found.count.clone();
+    let mut dropped: Vec<&Ex> = Vec::new();
     for p in &chain {
         match p {
-            Ex::Assign(op, lhs, rhs) if op == "=" && plain(lhs) == plain(&count) => count = (**rhs).clone(),
-            Ex::Assign(op, _, rhs) if op == "=" && matches!(rhs.as_ref(), Ex::Bin(a, _, m) if a == "&" && number(m) == Some(3)) => {}
+            Ex::Assign(op, lhs, rhs) if op == "=" && plain(lhs) == plain(&count) => {
+                count = (**rhs).clone();
+                dropped.push(lhs);
+            }
+            Ex::Assign(op, lhs, rhs) if op == "=" && matches!(rhs.as_ref(), Ex::Bin(a, _, m) if a == "&" && number(m) == Some(3)) => {
+                dropped.push(lhs)
+            }
             _ => return,
         }
+    }
+    // The assignments the `for` has no place for (`r = n & 3`, a comma's `n = ..`) go: nothing after may read them.
+    for s in &then[..at] {
+        if let Kind::Expr(Ex::Assign(_, lhs, _)) = &s.kind {
+            if !keep.iter().any(|k| k.start == s.start) {
+                dropped.push(lhs);
+            }
+        }
+    }
+    let after = function.read_outside(parent.start, parent.end);
+    if dropped.iter().any(|e| !matches!(e, Ex::Id(v) if (function.locals.contains(v) || function.params.contains(v)) && !after.contains(v))) {
+        return;
     }
     // What moves out of the `if` now runs for a count of zero too: nothing after may read it.
     let mut moved: Vec<&Stmt> = keep.clone();
@@ -1920,6 +1938,23 @@ fn moved_text(source: &[char], from: usize, to: usize, indent: &str) -> String {
         .join("\n")
 }
 
+/// Whether whatever is read after the pair ends as either way through it left it: a name one loop sets and the other
+/// does not (the unrolled loop's own pointer, say) is not the same in the `for`.
+fn left_alike(function: &Function, found: &Loop<'_>) -> bool {
+    let inner: Vec<&Stmt> = found.body.iter().collect();
+    let read = function.read_outside(found.start, found.end);
+    let (one, many) = (assigned(&inner), assigned(&found.four));
+    let (ahead, behind) = (assigned(&found.setup), assigned(&found.four_setup));
+    let odd = |v: &String| {
+        *v != found.counter
+            && read.contains(v)
+            && (one.contains(v) != many.contains(v)
+                || ahead.contains(v) && !(behind.contains(v) || many.contains(v))
+                || behind.contains(v) && !(ahead.contains(v) || one.contains(v)))
+    };
+    !one.iter().chain(&many).chain(&ahead).chain(&behind).any(odd)
+}
+
 /// Each pair as the remainder loop's own body in a `for`: the pointers walk and the temporaries stay.
 fn walking(
     source: &[char],
@@ -1934,19 +1969,7 @@ fn walking(
     for found in found {
         let body = found.body;
         let counter = found.counter.as_str();
-        let inner: Vec<&Stmt> = body.iter().collect();
-        let read = function.read_outside(found.start, found.end);
-        let (one, many) = (assigned(&inner), assigned(&found.four));
-        let (ahead, behind) = (assigned(&found.setup), assigned(&found.four_setup));
-        // Whatever is read later must end as either way through the pair left it.
-        let odd = |v: &String| {
-            v != counter
-                && read.contains(v)
-                && (one.contains(v) != many.contains(v)
-                    || ahead.contains(v) && !(behind.contains(v) || many.contains(v))
-                    || behind.contains(v) && !(ahead.contains(v) || one.contains(v)))
-        };
-        if found.bound.is_some() && read.contains(counter) || one.iter().chain(&many).chain(&ahead).chain(&behind).any(odd) {
+        if found.bound.is_some() && function.read_outside(found.start, found.end).contains(counter) || !left_alike(function, found) {
             continue;
         }
         let (from, to) = (found.start, found.end);
@@ -2395,7 +2418,7 @@ fn rewrite(
         let mut passed = carried(&unit);
         passed.retain(|v| *v != found.counter && !found.steps.contains_key(v));
         let ahead = assigned(&found.setup);
-        if passed.iter().any(|v| ahead.contains(v)) || !repeatable(function, found) {
+        if passed.iter().any(|v| ahead.contains(v)) || !repeatable(function, found) || !left_alike(function, found) {
             continue;
         }
         outputs.extend(passed);
@@ -2853,6 +2876,14 @@ block_5:
     }
 
     #[test]
+    fn a_count_or_remainder_read_later_keeps_the_test_round_the_loop() {
+        let src = COPY.replace("        }\n    }\n}\n", "        }\n    }\n    g(temp_t0);\n}\n");
+        for child in run(&src, "f") {
+            assert!(child.contains("temp_t0 = count & 3;") && child.contains("if (count > 0) {"), "{child}");
+        }
+    }
+
+    #[test]
     fn a_return_after_the_goto_is_an_else_at_the_end_of_the_function() {
         let src = COPY
             .replace("                goto loop_4;\n            }\n        } else {\n            do {", "                goto loop_4;\n            }\n            return;\n        }\n            do {");
@@ -2935,7 +2966,8 @@ block_5:
             .replace("temp_t1 = *var_a1;", "temp_t1 = *var_a1 + 200;\n                var_sum += temp_t1;")
             .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    s32 var_sum;\n")
             .replace("var_v0 = 0;\n", "var_v0 = 0;\n    var_sum = 0;\n")
-            .replace("        }\n    }\n}\n", "        }\n    }\n    g(var_sum);\n}\n");
+            .replace("        }\n    }\n}\n", "        }\n    }\n    g(var_sum);\n}\n")
+            .replace("                var_v0 += 4;\n", "                var_v0 += 4;\n                var_sum += 4;\n");
         let first = run(&src, "f").remove(0);
         assert!(first.contains("var_sum += (u8) (((u8 *) var_a1)[i] + 200);"), "{first}");
     }
