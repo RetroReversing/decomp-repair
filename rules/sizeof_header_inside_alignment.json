@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "sizeof_header_inside_alignment",
+  "description": "Move a fixed record header inside a power-of-two round-up: sizeof(H) + ((n + K) & ~K) becomes (n + sizeof(H) + K) & ~K. The record must have a known size divisible by K+1; K+1 must be a power of two. A real pointer local proves the record type and size, n is a nonvolatile signed 32-bit integer, and the target must add sizeof(H)+K before masking. sizeof keeps the moved addition in unsigned size arithmetic; the assigned signed variable and later signed capacity comparisons are unchanged. Equivalent wherever the original signed n+K is defined on these 32-bit targets. Controlled IDO 5.3 -O2 -mips1 allocator case: 515 -> 0; the public spelling under IDO 7.1 scored 745. No new locals or storage.",
+  "families": [
+    "sizeof_header_inside_alignment"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 63,
+  "sites": [
+    {
+      "match": "^(?P<decl>[ \\t]*(?P<header>@IDENT@)\\s*\\*\\s*(?P<ptr>@IDENT@)\\s*;)(?P<before>[\\s\\S]*?)(?P<lead>^[ \\t]*)(?P<size>@IDENT@)\\s*=\\s*sizeof\\s*\\(\\s*(?P=header)\\s*\\)\\s*\\+\\s*\\(\\s*\\(\\s*(?P=size)\\s*\\+\\s*(?P<bias>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*&\\s*~\\s*(?P=bias)\\s*\\)\\s*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "size",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "not_volatile": "size"
+        },
+        {
+          "size_of": {
+            "group": "ptr",
+            "as": "header_size"
+          }
+        },
+        {
+          "number_holds": "width(bias) > 0 && header_size % (bias + 1) == 0"
+        },
+        {
+          "asm_matches": "addiu (?P<r>\\$\\w+), (?P=r), (?:0x{=header_size + bias:X}|{=header_size + bias})\\n[\\s\\S]*?and \\$\\w+, (?P=r), \\$\\w+"
+        }
+      ],
+      "replace": "{decl}{before}{lead}{size} = ({size} + sizeof({header}) + {bias}) & ~{bias};"
+    }
+  ],
+  "children": {
+    "all": "sizeof_header_inside_alignment"
+  }
+}
