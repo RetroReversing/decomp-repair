@@ -1078,3 +1078,60 @@ fn two_nested_word_results_get_separate_used_locals_at_their_call_sites() {
         assert!(run(&source).is_empty(), "unsafe or unrelated shape: {source}");
     }
 }
+
+#[test]
+fn a_counted_loop_can_keep_its_existing_counter_initialization() {
+    let run = |src: &str| {
+        registry::run("rule:counted_for_to_while", &Context::new(src, "f"))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "void f(s32 limit, s32 seed) {\n    s32 index;\n    index = seed;\n    for (; index < limit - 2; index += 3) {\n        write_item(index);\n    }\n    after();\n}\n";
+    let fixed = src.replace("for (; index < limit - 2; index += 3)", "while (index < limit - 2)")
+        .replace("        write_item(index);", "        write_item(index);\n        index += 3;");
+    assert_eq!(run(src), [fixed.clone()]);
+    let initialized = src.replace("    index = seed;\n", "").replace("for (;", "for (index = seed;");
+    assert_eq!(run(&initialized), [fixed.clone()]);
+    // An empty balanced body must not consume the following statement or scope.
+    let empty = src.replace("        write_item(index);\n", "");
+    assert_eq!(run(&empty), [fixed.replace("        write_item(index);\n", "")]);
+    for source in [
+        src.replace("write_item(index);", "if (index & 1) continue;"),
+        src.replace("s32 index;", "f32 index;"),
+        src.replace("index < limit - 2", ""),
+        src.replace("index += 3", ""),
+        src.replace("index += 3", "other += 3"),
+        src.replace("index += 3", "index++, other++"),
+        fixed.clone(),
+        format!("void f(void) {{\n/*\n{src}*/\n}}\n"),
+        "void f(void) { puts(\"for (; index < limit; index++) {\\nwrite_item(index);\\n}\"); }\n".to_string(),
+    ] {
+        assert!(run(&source).is_empty(), "unsafe or unrelated loop: {source}");
+    }
+}
+
+#[test]
+fn packed_word_opcode_can_stay_outside_parenthesized_fields() {
+    use decomprepair_core::value::Value;
+    let run = |src: &str, asm: &str| {
+        registry::run("rule:packed_word_opcode_or_fields_grouped", &Context::new(src, "f").with("asm", Value::str(asm)))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "#define PUT(p, a, b) consume(p, a, b)\nvoid f(u32 high, u32 low) {\n    PUT(cursor++,\n        0xAB000000 | ((high & 255) << 8) | (low & 255),\n        0);\n}\n";
+    let asm = "or $v0, $v1, $a0\n";
+    let fixed = src.replace("0xAB000000 | ((high & 255) << 8) | (low & 255)", "0xAB000000 | (((high & 255) << 8) | (low & 255))");
+    assert_eq!(run(src, asm), [fixed.clone()]);
+    let helper = src.replace("((high & 255) << 8) | (low & 255)", "FIELD(high) | FIELD(low)");
+    assert_eq!(run(&helper, asm), [helper.replace("FIELD(high) | FIELD(low)", "(FIELD(high) | FIELD(low))")]);
+    assert!(run(src, "").is_empty());
+    for source in [
+        fixed,
+        src.replace(" | (low & 255)", ""),
+        src.replace("0xAB000000", "0x10"),
+        src.replace(" | ", " || "),
+        src.replace("((high & 255) << 8) | (low & 255)", "high | low"),
+        format!("void f(void) {{\n/*\n{src}*/\n}}\n"),
+        "void f(void) { puts(\"0xAB000000 | (high) | (low),\"); }\n".to_string(),
+    ] {
+        assert!(run(&source, asm).is_empty(), "unrelated packed word: {source}");
+    }
+}

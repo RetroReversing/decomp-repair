@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "packed_word_opcode_or_fields_grouped",
-  "description": "A packed command word whose opcode constant is or-ed before fields that end in a constant one, `0x08000000 | F(a) | F(b) | F(9)`, with the fields in brackets: `0x08000000 | (F(a) | F(b) | F(9))`. That is how the SDK's macros nest (`_SHIFTL(op, 24, 8) | __gsSP1Triangle_w1(..)`): the two constants then fold into one loaded before the loop (`lui; ori $a2, .., 9`) and the fields are or-ed together first. Case: a 111-instruction N64 line drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 210 -> 0 on top of the packet's own statements.",
+  "description": "A packed command word whose opcode constant is or-ed before fields that end in a constant one, `0x08000000 | F(a) | F(b) | F(9)`, with the fields in brackets: `0x08000000 | (F(a) | F(b) | F(9))`. That is how the SDK's macros nest (`_SHIFTL(op, 24, 8) | __gsSP1Triangle_w1(..)`): the two constants then fold into one loaded before the loop (`lui; ori $a2, .., 9`) and the fields are or-ed together first. Case: a 111-instruction N64 line drawer (KMC GCC 2.7.2 -G0 -mips3 -mgp32 -mfp32 -O2), 210 -> 0 on top of the packet's own statements. Parenthesized field expressions at a packet macro invocation are also accepted, with the opcode outside their group and field order unchanged. This extends the same packed-word hypothesis beyond fields spelled as helper/macro calls; operands are expected to be word-sized packet fields. An IDO 5.3 -O2 -mips1 native geometry packet builder improved 725 to 120 with this isolated association change; a separate loop-form change reached 0.",
   "families": [
     "packed_word_opcode_or_fields_grouped",
     "packed_word_opcode_or_fields_grouped_one"
@@ -20,6 +20,10 @@
   "sites": [
     {
       "match": "(?P<c>\\b0x[0-9A-Fa-f]{7,8}U?) \\| (?P<rest>@IDENT@@PARENS@ \\| @IDENT@@PARENS@(?: \\| @IDENT@@PARENS@)?(?: \\| @IDENT@@PARENS@)?)(?=\\s*[,;)])",
+      "replace": "{c} | ({rest})"
+    },
+    {
+      "match": "(?P<c>\\b0x[0-9A-Fa-f]{7,8}U?) \\| (?P<rest>@PARENS@ \\| @PARENS@(?: \\| @PARENS@)?(?: \\| @PARENS@)?)(?=\\s*[,;)])",
       "replace": "{c} | ({rest})"
     }
   ],
