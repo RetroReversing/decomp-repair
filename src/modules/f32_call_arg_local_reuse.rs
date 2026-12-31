@@ -1,6 +1,7 @@
 //! Stage a dead `f32` local's self-product subexpression (`(v * v) * v`, `v * v`) or an inline
 //! `*(f32 *)...` load inside a call argument back into that existing `f32` local right before
-//! the call.
+//! the call. Whole pure float arguments can also reuse a previously unused scalar (including
+//! comma declarations), after checking local arithmetic macro expansions and the explicit ABI.
 //!
 //! Under IDO 7.1 `-O2`, an existing `f32` local (e.g. `var_fv0` in `$f0`) is not reused by the
 //! local register allocator for anonymous subexpressions inside call arguments: `((v * v) * v)`
@@ -326,6 +327,211 @@ fn apply_edits(source: &[char], chosen: &[&CallSiteEdit]) -> Text {
     edit(source, &edits)
 }
 
+// Whole-argument binding needs scoped declaration/use facts and types after expanding local
+// arithmetic macros; a textual rule cannot establish those facts. Keep this separate from
+// the older subexpression shapes, whose candidate order is part of their regression cases.
+#[derive(Clone)]
+struct ArithmeticMacro {
+    name: String,
+    params: Option<Vec<String>>,
+    body: String,
+}
+
+fn arithmetic_macros(clean: &[char], opening: usize) -> Option<Vec<ArithmeticMacro>> {
+    let mut out = vec![];
+    for (at, line) in st(clean).split_inclusive('\n').scan(0, |at, line| {
+        let old = *at;
+        *at += line.chars().count();
+        Some((old, line.to_string()))
+    }) {
+        let line = line.trim();
+        if !line.starts_with('#') { continue; }
+        // Conditional definitions, includes, redefinitions and token operations need a real
+        // preprocessor. Decline the whole extension rather than guess which definition applies.
+        if at >= opening || line[1..].contains('#') { return None; }
+        let rest = line[1..].trim_start().strip_prefix("define")?;
+        if !rest.starts_with(char::is_whitespace) { return None; }
+        let rest = rest.trim_start();
+        let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        let name = rest[..end].to_string();
+        if name.is_empty() || out.iter().any(|m: &ArithmeticMacro| m.name == name) { return None; }
+        let mut tail = &rest[end..];
+        let params = if tail.starts_with('(') {
+            let end = tail.find(')')?;
+            let names: Vec<String> = tail[1..end].split(',').map(|s| s.trim().to_string()).collect();
+            if names.iter().any(|n| n.is_empty() || !n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')) { return None; }
+            let distinct: std::collections::BTreeSet<_> = names.iter().collect();
+            if distinct.len() != names.len() { return None; }
+            tail = &tail[end + 1..];
+            Some(names)
+        } else { None };
+        if tail.contains(['\\', '#'].as_slice()) || tail.trim().is_empty() { return None; }
+        out.push(ArithmeticMacro { name, params, body: tail.trim().to_string() });
+    }
+    Some(out)
+}
+
+fn bounded_expansion(text: &[char], edits: &[(usize, usize, Text)]) -> Option<Text> {
+    let mut size = text.len();
+    for (a, b, replacement) in edits {
+        size = size.checked_sub(b - a)?.checked_add(replacement.len())?;
+        if size > 32768 { return None; }
+    }
+    Some(edit(text, edits))
+}
+
+/// Bounded token substitution preserves the macro's own parentheses and argument spelling.
+/// The expanded result is inspected only; emitted C retains the original expression.
+fn expand_arithmetic(text: &str, macros: &[ArithmeticMacro], disabled: &[String], depth: usize) -> Option<String> {
+    if depth > 20 || text.len() > 32768 { return None; }
+    let chars = cs(text);
+    let ident = re(IDENT);
+    let mut edits = vec![];
+    let mut through = 0;
+    for hit in ident.find_all(&chars) {
+        let (a, b) = (hit[0]?, hit[1]?);
+        if a < through { continue; }
+        let name = st(&chars[a..b]);
+        // A macro's own name is disabled while rescanning its replacement. This matters
+        // for common object aliases such as `#define active (state.active)`.
+        if disabled.contains(&name) { continue; }
+        let Some(mac) = macros.iter().find(|m| m.name == name) else { continue; };
+        // A field token is never a macro invocation in supported sources: the C preprocessor
+        // would expand it too, so reject such collisions instead of treating it as a field.
+        if a > 0 && matches!(chars[a - 1], '.' | '>') { return None; }
+        let (end, replacement) = if let Some(params) = &mac.params {
+            let open = (b..chars.len()).find(|&i| !chars[i].is_whitespace())?;
+            if chars[open] != '(' { return None; }
+            let end = close_paren(&chars, open)?;
+            let inner = &chars[open + 1..end - 1];
+            let args = split_args(inner);
+            if args.len() != params.len() { return None; }
+            let body = cs(&mac.body);
+            let mut replacements = vec![];
+            for word in ident.find_all(&body) {
+                let (x, y) = (word[0]?, word[1]?);
+                if let Some(i) = params.iter().position(|p| *p == st(&body[x..y])) {
+                    replacements.push((x, y, inner[args[i].0..args[i].1].to_vec()));
+                }
+            }
+            (end, st(&bounded_expansion(&body, &replacements)?))
+        } else { (b, mac.body.clone()) };
+        let mut nested = disabled.to_vec();
+        nested.push(name);
+        let replacement = expand_arithmetic(&replacement, macros, &nested, depth + 1)?;
+        edits.push((a, end, cs(&replacement)));
+        through = end;
+    }
+    let expanded = st(&bounded_expansion(&chars, &edits)?);
+    if expanded.len() > 32768 { None } else { Some(expanded) }
+}
+
+/// Validate every node, including both conditional arms and expressions beneath casts.
+/// Replacing a conditional with its same-typed arm here only lets the shared type reader
+/// type the enclosing arithmetic; the emitted expression keeps the conditional intact.
+fn typed_pure_node(node: &super::expression_terms::Node, types: &super::expression_terms::Types) -> Option<super::expression_terms::Node> {
+    if !["id", "num", "paren", "member", "index", "unary", "binary", "cast", "cond"].contains(&node.kind.as_str())
+        || node.kind == "unary" && ["++", "--"].contains(&node.op.as_str()) { return None; }
+    let mut node = node.clone();
+    node.kids = node.kids.iter().map(|n| typed_pure_node(n, types)).collect::<Option<Vec<_>>>()?;
+    if node.kind == "cond" {
+        let yes = types.of(&node.kids[1]).ok()??;
+        let no = types.of(&node.kids[2]).ok()??;
+        if yes.kind != no.kind || yes.bits != no.bits || yes.target != no.target { return None; }
+        return Some(node.kids[1].clone());
+    }
+    types.of(&node).ok()??;
+    Some(node)
+}
+
+fn whole_argument_variants(source: &[char], name: &[char], part: &View) -> Vec<Text> {
+    crate::index::cached(source, &format!("f32_call_arg_local_reuse.whole\0{}", st(name)), || {
+        let clean = &part.clean;
+        // Qualifiers can hide in typedefs, record members, pointer bases and macro bodies.
+        // A file-wide refusal is conservative and also covers atomics, whose reads are effects.
+        if re(r"\b(?:volatile|_Atomic|atomic_\w*|__atomic\w*|__sync\w*|asm|__asm__|setjmp|longjmp)\b").search(clean, 0).is_some() { return vec![]; }
+        if re(r"\b(?:typedef|struct|union|enum)\b").search(part.body(), 0).is_some() { return vec![]; }
+        let Some(macros) = arithmetic_macros(clean, part.opening) else { return vec![]; };
+        let Some(stmts) = statements(clean, part.opening as isize + 1, part.end as isize - 1) else { return vec![]; };
+        let decl = re(&format!(r"^(?:float|f32)\s+({IDENT}(?:\s*,\s*{IDENT})*)\s*;$"));
+        let mut locals = vec![];
+        for &(a, b) in &stmts {
+            let Some(hit) = decl.search(strip(&clean[a..b]), 0) else { continue; };
+            let text = strip(&clean[a..b]);
+            for local in st(group(text, &hit, 1)).split(',').map(str::trim) {
+                let words = re(&format!(r"\b{}\b", regex_escape(local))).find_all(part.body());
+                // Exactly one mention proves no read, write, shadow, address escape or live
+                // value. Hidden mentions in macro definitions must be excluded separately.
+                if words.len() == 1 && !macros.iter().any(|m| m.name == local || word_in(local, &m.body)) {
+                    locals.push((a, local.to_string()));
+                }
+            }
+        }
+        if locals.is_empty() { return vec![]; }
+        // The shared reader tracks each record's fields but does not give typedef-defined
+        // records a scalar base type. Supply equivalent forward typedefs to its type-only
+        // context, derived from actual definitions, so pointers through those records can
+        // be validated. Nothing is added to the proposed C.
+        let records = re(&format!(r"\btypedef\s+struct\s*(?:{IDENT}\s*)?\{{[^{{}}]*\}}\s*({IDENT})\s*;"));
+        let mut header = String::new();
+        let mut aliases = std::collections::BTreeSet::new();
+        for hit in records.find_all(clean) {
+            let alias = st(group(clean, &hit, 1));
+            if !aliases.insert(alias.clone()) { return vec![]; }
+            header.push_str(&format!("typedef struct {alias} {alias};\n"));
+        }
+        let types = super::expression_terms::Types::new(source, name, &cs(&header));
+        if !types.ok { return vec![]; }
+        // A macro may redefine a type token before the compiler sees a declaration.
+        if macros.iter().any(|m| types.typedefs.contains_key(&m.name) || ["float", "double", "const", "struct", "extern"].contains(&m.name.as_str())) { return vec![]; }
+        locals.retain(|(_, n)| types.table.get(n).and_then(Option::as_ref).map_or(false, |t| t.kind == "float" && t.bits == 32));
+        let typenames = types.typedefs.keys().cloned().collect();
+        let call = re(&format!(r"^({IDENT})\s*\("));
+        let mut out = vec![];
+        for &(a, b) in &stmts {
+            let text = &clean[a..b];
+            let Some(hit) = call.search(text, 0) else { continue; };
+            let callee = group(text, &hit, 1);
+            if macros.iter().any(|m| m.name == st(callee)) { continue; }
+            let open = hit[1].unwrap() - 1;
+            let Some(end) = close_paren(text, open) else { continue; };
+            if strip(&text[end..]) != [';'] { continue; }
+            let Some((_, params)) = super::branch_call_support::prototype(clean, callee, None) else { continue; };
+            let inner = &text[open + 1..end - 1];
+            let spans = split_args(inner);
+            if spans.len() != params.len() { continue; }
+            let mut nodes = vec![];
+            for &(x, y) in &spans {
+                let node = expand_arithmetic(&st(&inner[x..y]), &macros, &[], 0)
+                    .and_then(|s| { let s = cs(&s); super::expression_terms::parse(&s, 0, s.len(), &typenames).ok().flatten() })
+                    .and_then(|n| typed_pure_node(&n, &types));
+                nodes.push(node);
+            }
+            // Moving evaluation out of an argument list is safe only when every argument
+            // has known types and no calls, writes, volatile accesses or atomic operations.
+            if nodes.iter().any(Option::is_none) { continue; }
+            for (i, node) in nodes.iter().enumerate() {
+                let Some(ty) = node.as_ref().and_then(|n| types.of(n).ok().flatten()) else { continue; };
+                if ty.kind != "float" || ty.bits != 32 || !["float", "f32"].contains(&st(strip(&params[i])).as_str()) { continue; }
+                let rhs = strip(&inner[spans[i].0..spans[i].1]);
+                if !rhs.iter().any(|c| "+-*/?".contains(*c)) && !rhs.contains(&'(') { continue; }
+                for (decl_at, local) in &locals {
+                    if *decl_at >= a { continue; }
+                    let mut args: Vec<String> = spans.iter().map(|&(x,y)| st(strip(&inner[x..y]))).collect();
+                    args[i] = local.clone();
+                    let line = (rfind_char(source, '\n', a) + 1) as usize;
+                    let indent = &source[line..a];
+                    if !strip(indent).is_empty() { continue; }
+                    let replacement = format!("{local} = {};\n{}{}({});", st(rhs), st(indent), st(callee), args.join(", "));
+                    out.push(edit(source, &[(a, b, cs(&replacement))]));
+                    if out.len() >= LIMIT { return out; }
+                }
+            }
+        }
+        out
+    })
+}
+
 pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(part) = view(source, name) else {
         return vec![];
@@ -333,10 +539,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(found) = collect_edits(source, &part) else {
         return vec![];
     };
-    if found.is_empty() {
-        return vec![];
-    }
-    let mut out: Vec<Text> = vec![];
+    let mut out: Vec<Text> = whole_argument_variants(source, name, &part);
     // Individual edits first.
     for e in &found {
         let t = apply_edits(source, &[e]);
@@ -448,4 +651,81 @@ f32 f(f32 x) {
 ";
         assert!(run(src, "f").is_empty());
     }
+
+    const WHOLE: &str = "typedef struct Item { float values[2]; float bias; } Item;
+typedef struct State { Item *current; } State;
+extern State state;
+extern void consume(const float *, float, const float *);
+#define current (state.current)
+#define pair(x,y) ((x)[0]*(y)[0]+(x)[1]*(y)[1])
+#define magnitude(x) ((x) < 0.0 ? -(x) : (x))
+void f(void) {
+    float spare, scalar;
+    consume(current->values,
+            magnitude(pair(current->values,current->values)) - current->bias,
+            current->values);
+}
+";
+
+    #[test]
+    fn whole_float_macro_argument_reuses_both_unused_comma_locals() {
+        let out = run(WHOLE, "f");
+        assert_eq!(out.len(), 2, "{out:?}");
+        assert!(out[1].contains("    scalar = magnitude(pair(current->values,current->values)) - current->bias;\n    consume(current->values, scalar, current->values);"), "{}", out[1]);
+        assert!(run(&out[1], "f").iter().all(|s| !s.contains("scalar = scalar")));
+    }
+
+    #[test]
+    fn whole_argument_declines_effects_hidden_in_macros_or_other_arguments() {
+        for (from, to) in [
+            ("((x)[0]*(y)[0]+(x)[1]*(y)[1])", "(side_effect(), (x)[0])"),
+            ("((x)[0]*(y)[0]+(x)[1]*(y)[1])", "((x)[0]++)"),
+            ("((x)[0]*(y)[0]+(x)[1]*(y)[1])", "((x)[0] = 1.0f)"),
+            ("current->values);", "other());"),
+            ("#define current (state.current)", "#define current (acquire())"),
+        ] {
+            let src = WHOLE.replace(from, to);
+            assert!(run(&src, "f").is_empty(), "{src}");
+        }
+    }
+
+    #[test]
+    fn whole_argument_requires_float_expression_and_explicit_float_parameter() {
+        for src in [
+            WHOLE.replace("float, const float *", "double, const float *"),
+            WHOLE.replace("float, const float *", "..."),
+            WHOLE.replace("extern void consume(const float *, float, const float *);", "extern void consume();"),
+            WHOLE.replace("float bias", "double bias"),
+            WHOLE.replace("float bias", "Unknown bias"),
+            WHOLE.replace("float spare, scalar", "double spare, scalar"),
+            WHOLE.replace("float spare, scalar", "f32 spare, scalar").replace("typedef struct Item", "typedef double f32;\ntypedef struct Item"),
+            WHOLE.replace("#define current", "#define float double\n#define current"),
+        ] { assert!(run(&src, "f").is_empty(), "{src}"); }
+    }
+
+    #[test]
+    fn whole_argument_refuses_qualifiers_redefinitions_and_hidden_local_uses() {
+        for prefix in [
+            "typedef volatile float Hidden;\n", "typedef _Atomic(float) Hidden;\n",
+            "#undef current\n", "#if FEATURE\n", "#include <unknown.h>\n",
+            "#define current other\n", "#define hidden (spare + scalar)\n",
+            "#define hidden(x) x ## scalar\n",
+        ] {
+            assert!(run(&format!("{prefix}{WHOLE}"), "f").is_empty(), "{prefix}");
+        }
+        assert!(run(&WHOLE.replace("float spare, scalar;", "float spare, scalar;\n    escape(&spare, &scalar);"), "f").is_empty());
+        assert!(run(&WHOLE.replace("float spare, scalar;", "float spare, scalar;\n    { float spare, scalar; }"), "f").is_empty());
+        assert!(run(&WHOLE.replace("float spare, scalar;", "{ float spare, scalar; }"), "f").is_empty());
+        assert!(run(&WHOLE.replace("float spare, scalar;", "typedef double Item; float spare, scalar;"), "f").is_empty());
+        assert!(run(&WHOLE.replace("float spare, scalar;", "struct Item { double bias; }; float spare, scalar;"), "f").is_empty());
+    }
+
+    #[test]
+    fn whole_argument_keeps_unbraced_control_statements_intact() {
+        let src = WHOLE.replace("    consume(", "    if (state.item) consume(");
+        assert!(run(&src, "f").is_empty());
+        let src = WHOLE.replace("    consume(", "    while (state.item) consume(");
+        assert!(run(&src, "f").is_empty());
+    }
+
 }
