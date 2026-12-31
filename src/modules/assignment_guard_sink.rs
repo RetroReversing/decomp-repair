@@ -83,7 +83,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
         let body = slice(clean, part.opening, part.end);
         let rhs = group(clean, &hit, 2);
         if re(IDENT).find_all(rhs).iter().any(|x| {
-            let word: String = escape(group(rhs, x, 0)).iter().collect();
+            let word = group(rhs, x, 0);
+            if word == cs("NULL").as_slice() || word == cs("void").as_slice() {
+                return false; // a constant's spelling: a guard that tests `!= NULL` reads nothing the move changes
+            }
+            let word: String = escape(word).iter().collect();
             re(&format!(r"\b{word}\b")).search(inside, 0).is_some()
         }) || !only_ever(body, &esc, rhs, hs - part.opening)
         {
@@ -167,5 +171,14 @@ mod tests {
         assert_eq!(variants(&cs(&initialised), &cs("f")).len(), 1);
         assert!(variants(&cs(&initialised.replacen("found = 0;", "found = 1;", 1)), &cs("f")).is_empty());
         assert!(variants(&cs(&source.replace("flags & 0x1000", "val & 0x1000")), &cs("f")).is_empty());
+    }
+
+    #[test]
+    fn a_null_in_the_guard_is_no_use_of_the_assigned_value() {
+        let source = "void f(Node *node) {\n    Node *found;\n    found = NULL;\n    for (;;) {\n        found = NULL;\n        if (g(node)) {\n            if (node != NULL) { continue; }\n        }\n    }\n}\n";
+        assert_eq!(variants(&cs(source), &cs("f")).len(), 1);
+        // a variable the guard reads still keeps the assignment where it is
+        let read = source.replace("        found = NULL;\n        if", "        found = node;\n        if");
+        assert!(variants(&cs(&read), &cs("f")).is_empty());
     }
 }
