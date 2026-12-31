@@ -945,3 +945,31 @@ fn a_difference_goes_through_the_subtrahends_copy() {
     assert!(run(&src.replace("d = p->m - x", "x = p->m - x")).is_empty());
     assert!(run(&src.replace("f32 d;", "f64 d;")).is_empty());
 }
+
+
+#[test]
+fn a_member_call_result_can_be_copied_inside_the_same_assignment() {
+    let run = |src: &str| {
+        registry::run("rule:call_result_chain_order", &Context::new(src, "f"))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "typedef struct Node { struct Node *owner; } Node;\ntypedef struct State { Node *node; } State;\nextern State state;\nextern Node *make(void);\nvoid f(void) {\n    Node *p;\n    state.node->owner = make();\n    p = state.node->owner;\n    use(p);\n}\n";
+    let fixed = src.replace("state.node->owner = make();\n    p = state.node->owner;", "state.node->owner = p = make();");
+    assert_eq!(run(src), [fixed.clone()]);
+    assert!(run(&fixed).is_empty());
+    let direct = src.replace("state.node->owner", "node->owner").replace("    Node *p;", "    Node *node;\n    Node *p;");
+    assert_eq!(run(&direct), [direct.replace("node->owner = make();\n    p = node->owner;", "node->owner = p = make();")]);
+    for source in [
+        src.replace("Node *p;", "volatile Node *p;"),
+        src.replace("Node *node;", "volatile Node *node;"),
+        src.replace("extern State state;", "extern volatile State state;"),
+        src.replace("struct Node *owner;", "volatile struct Node *owner;"),
+        src.replace("Node *p;", "static Node *p;"),
+        src.replace("    Node *p;\n", "").replace("extern State state;", "extern State state;\nextern Node *p;"),
+        src.replace("p = state.node->owner;", "p = state.node->owner;\n    unrelated();").replace("make()", "make(index++)"),
+        src.replace("state.node->owner", "next()->owner"),
+        src.replace("p = state.node->owner;", "unrelated();\n    p = state.node->owner;"),
+    ] {
+        assert!(run(&source).is_empty(), "unsafe or unrelated shape: {source}");
+    }
+}
