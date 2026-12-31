@@ -158,7 +158,11 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "captured_repairs.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "captured_repairs.variants" => {
+            let mut v = variants(&text(a[0]), &text(a[1]));
+            v.retain(|(f, _)| *f != cs("call_arity"));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
         _ => None,
     }
 }

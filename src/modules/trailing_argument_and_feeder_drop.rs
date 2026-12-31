@@ -82,7 +82,12 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "trailing_argument_and_feeder_drop.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &if a.len() > 2 { text(a[2]) } else { vec![] }), |(f, t)| tuple(&[s(f), s(t)]))),
+        "trailing_argument_and_feeder_drop.variants" => {
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a.get(2).copied().unwrap_or("")));
+            let mut v = variants(&source, &name, &asm);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
+            Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
+        }
         _ => None,
     }
 }

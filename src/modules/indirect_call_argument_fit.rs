@@ -18,7 +18,7 @@ use super::{cs, RustRepairMeta};
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "indirect_call_argument_fit",
     families: &["indirect_call_argument_fit"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 97,
     lanes: &["draft", "beam", "local"],
     archs: &[],
@@ -102,7 +102,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "indirect_call_argument_fit.variants" => {
-            let v = variants(&text_of(a[0]), &text_of(a[1]));
+            let (source, name, asm) = (text_of(a[0]), text_of(a[1]), text_of(a.get(2).copied().unwrap_or("")));
+            let mut v = variants(&source, &name);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,

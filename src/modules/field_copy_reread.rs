@@ -12,6 +12,17 @@ use super::cs;
 use crate::pyre::DOTALL;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "field_copy_reread",
+    families: &["field_copy_reread", "field_copy_reread_arity"],
+    needs: &["source", "name", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 type Text = Vec<char>;
 type Caps = Vec<Option<usize>>;
 type R<T> = Result<T, ()>;
@@ -412,7 +423,13 @@ pub fn variants(source: &[char], name: &[char]) -> R<Vec<(String, Text)>> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "field_copy_reread.variants" => Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |v| list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))),
+        "field_copy_reread.variants" => {
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a.get(2).copied().unwrap_or("")));
+            Some(variants(&source, &name).map_or("ni".into(), |mut v| {
+                v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
+                list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)]))
+            }))
+        }
         _ => None,
     }
 }

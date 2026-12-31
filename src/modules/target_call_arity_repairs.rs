@@ -945,7 +945,11 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             if a.len() != 3 || a.iter().any(|x| *x == "none") {
                 return Some("ni".into());
             }
-            Some(variants(&text(a[0]), &text(a[1]), &text(a[2])).map_or("ni".into(), enc))
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a[2]));
+            Some(variants(&source, &name, &asm).map_or("ni".into(), |mut r| {
+                r.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
+                enc(r)
+            }))
         }
         "target_call_arity_repairs.measured_variants" => {
             if a.len() != 5 || a.iter().any(|x| *x == "none") || !a[3].starts_with('[') {
@@ -962,7 +966,11 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
                 }
                 rows.push((text(p[0]), text(p[1]), text(p[2])));
             }
-            Some(measured_variants(&text(a[0]), &text(a[1]), &text(a[2]), &rows, &text(a[4])).map_or("ni".into(), enc))
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a[2]));
+            Some(measured_variants(&text(a[0]), &text(a[1]), &text(a[2]), &rows, &text(a[4])).map_or("ni".into(), |mut r| {
+                r.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
+                enc(r)
+            }))
         }
         _ => None,
     }

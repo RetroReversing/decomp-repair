@@ -242,7 +242,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "leading_float_call_arg_drop.variants" => {
-            let v = variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or("")));
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a.get(2).copied().unwrap_or("")));
+            let mut v = variants(&source, &name, &asm);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,

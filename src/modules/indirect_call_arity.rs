@@ -276,7 +276,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "indirect_call_arity.variants" => {
-            let v = variants(&text_of(a[0]), &text_of(a[1]), &text_of(a.get(2).copied().unwrap_or("")));
+            let (source, name, asm) = (text_of(a[0]), text_of(a[1]), text_of(a.get(2).copied().unwrap_or("")));
+            let mut v = variants(&source, &name, &asm);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,

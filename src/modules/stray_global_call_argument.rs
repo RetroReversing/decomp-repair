@@ -8,6 +8,17 @@ use super::{cs, escape, rx};
 use crate::pyre::{Regex, DOTALL};
 use std::collections::BTreeSet;
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "stray_global_call_argument",
+    families: &["stray_global_call_argument"],
+    needs: &["source", "name", "header", "asm"],
+    order: 50,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 type Text = Vec<char>;
 const FAMILY: &str = "stray_global_call_argument";
 const IDENT: &str = r"[A-Za-z_]\w*";
@@ -207,7 +218,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     match name {
         "stray_global_call_argument.variants" => {
             let header = if a.len() > 2 && a[2] != "none" { text(a[2]) } else { vec![] };
-            let v = variants(&text(a[0]), &text(a[1]), &header);
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a.get(3).copied().unwrap_or("")));
+            let mut v = variants(&source, &name, &header);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(&f.chars().collect::<Vec<_>>()), s(t)])))
         }
         _ => None,

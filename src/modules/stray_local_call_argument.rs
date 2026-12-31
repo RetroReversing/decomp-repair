@@ -75,7 +75,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "stray_local_call_argument.variants" => {
-            let found = variants(&text(a[0]), &text(a[1]), &text(a[2]), &text(a[3]));
+            let (source, name, asm) = (text(a[0]), text(a[1]), text(a[3]));
+            let mut found = variants(&source, &name, &text(a[2]), &asm);
+            found.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&found, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,
