@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "id": "kmc_single_set_zero_flag_split",
+  "families": [
+    "kmc_single_set_zero_flag_split"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 85,
+  "description": "Split a 0/1 flag local initialized at entry (`hit = 0; ... i = hit; ... hit = 1;`) so the zero value lives in a single-set local (`__zero_hit = 0; hit = __zero_hit; ... i = __zero_hit; ... hit = __zero_hit + 1;`). On GCC 2.7.2 KMC `-O2`, giving the zero move `reg_n_sets == 1` triggers `birthing_insn_p` (`LAUNCH_PRIORITY 0x7f000001`) in sched1 while keeping `sched2` LUID order for the callee-saved register prologue. Case: tarzan `pushOutOfNearestWall` (275 insns, `gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2`, paired with sinking `shift = 12;` after `off = hdr->segTableOff;`): `240 -> 0` (and from saved best `30 -> 0`).",
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<v>(?!__zero_)@IDENT@)[ \\t]*=[ \\t]*0[ \\t]*;",
+      "where": [
+        {
+          "declared_type": {
+            "group": "v",
+            "kind": "integer"
+          }
+        },
+        {
+          "inside_loop": false
+        }
+      ],
+      "declare": "s32 __zero_{v};",
+      "substitute": [
+        {
+          "region": "after",
+          "match": "(?<![\\w.>]){v}[ \\t]*=[ \\t]*1[ \\t]*;",
+          "replace": "{v} = __zero_{v} + 1;"
+        },
+        {
+          "region": "after",
+          "match": "(?<![\\w.>])(?P<lhs>@IDENT@)[ \\t]*=[ \\t]*{v}[ \\t]*;",
+          "replace": "{lhs} = __zero_{v};",
+          "optional": true
+        }
+      ],
+      "replace": "{lead}__zero_{v} = 0;\n{lead}{v} = __zero_{v};"
+    }
+  ],
+  "children": {
+    "all": "kmc_single_set_zero_flag_split"
+  }
+}
