@@ -2967,7 +2967,7 @@ block_5:
             .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    s32 var_sum;\n")
             .replace("var_v0 = 0;\n", "var_v0 = 0;\n    var_sum = 0;\n")
             .replace("        }\n    }\n}\n", "        }\n    }\n    g(var_sum);\n}\n")
-            .replace("                var_v0 += 4;\n", "                var_v0 += 4;\n                var_sum += 4;\n");
+            .replace("                var_v0 += 4;\n", "                var_v0 += 4;\n                var_sum += M2C_FIELD(var_a1, u8 *, 0);\n");
         let first = run(&src, "f").remove(0);
         assert!(first.contains("var_sum += (u8) (((u8 *) var_a1)[i] + 200);"), "{first}");
     }
