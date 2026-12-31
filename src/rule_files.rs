@@ -213,8 +213,11 @@ pub fn problems(rule: &Json) -> Vec<String> {
 }
 
 fn gate_problems(entry: Option<&Json>) -> Vec<String> {
-    let bad = || vec!["each \"gate\" entry must be {\"asm_has\": [instruction, ...]}".to_string()];
+    let bad = || vec!["each \"gate\" entry must be {\"asm_has\": [instruction, ...]} or {\"not_one_branch_per_condition\": true}".to_string()];
     let Some(entry @ Json::Object(_)) = entry else { return bad() };
+    if keys(entry) == BTreeSet::from(["not_one_branch_per_condition"]) {
+        return if entry.get("not_one_branch_per_condition") == Some(&Json::Bool(true)) { vec![] } else { bad() };
+    }
     let (true, Some(Json::Array(items))) = (keys(entry) == BTreeSet::from(["asm_has"]), entry.get("asm_has")) else { return bad() };
     if items.is_empty() {
         return bad();
@@ -1526,7 +1529,8 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         .and_then(Json::as_array)
         .unwrap_or(&[])
         .iter()
-        .map(|entry| entry.get("asm_has").and_then(Json::as_array).unwrap_or(&[]).iter().map(asm_item).collect())
+        .filter_map(|entry| entry.get("asm_has").and_then(Json::as_array))
+        .map(|items| items.iter().map(asm_item).collect())
         .collect();
     let prepend = match rule.get("prepend_unless_declared") {
         Some(p @ Json::Object(_)) => Some((
@@ -1590,6 +1594,7 @@ pub fn compile_rule(rule: &Json, path: &str) -> Result<Rule, String> {
         needs,
         spec: RuleSpec {
             gate,
+            condition_without_branch: rule.get("gate").and_then(Json::as_array).is_some_and(|g| g.iter().any(|e| e.get("not_one_branch_per_condition").is_some())),
             sites: spec_sites,
             prepend,
             require_all: matches!(children.get("require_all_sites"), Some(Json::Bool(true))),

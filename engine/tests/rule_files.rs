@@ -4322,3 +4322,17 @@ fn the_trailing_arguments_of_a_volatile_array_are_staged() {
 
 #[path = "cases/preprocessing_context.rs"]
 mod preprocessing_context;
+
+/// Unwrapping `if (c) {} else {..}` drops `c`: not where the target has a branch for each condition the body states.
+#[test]
+fn an_empty_then_arm_is_not_unwrapped_where_each_condition_has_its_branch() {
+    let source = "void f(s32 a) {\n    if (a != 0) {\n\n    } else {\n        g();\n    }\n}\n";
+    let got = |asm: &str| applied("empty_then_else_unwrap", source, asm).len();
+    assert_eq!(got("jal g\nnop\njr $ra\nnop\n"), 1);
+    // the target tests it (also as a branch-likely), or there is no listing to say it does not
+    assert_eq!(got("bnez $a0, .L1\nnop\njal g\nnop\n.L1:\njr $ra\nnop\n"), 0);
+    assert_eq!(got("bnel $a0, $zero, .L1\nnop\njal g\nnop\n"), 0);
+    assert_eq!(got(""), 0);
+    // `b` is no test, and a division's trap branch is no condition of the function
+    assert_eq!(got("b .L1\nnop\nbeq $zero, $zero, .L1\nnop\nbnez $a1, .L2\nnop\nbreak 7\njr $ra\n"), 1);
+}
