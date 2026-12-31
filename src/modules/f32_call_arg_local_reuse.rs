@@ -444,6 +444,7 @@ fn typed_pure_node(node: &super::expression_terms::Node, types: &super::expressi
     Some(node)
 }
 
+#[allow(dead_code)] // Retained for complete-context restoration, deliberately not dispatched.
 fn whole_argument_variants(source: &[char], name: &[char], part: &View) -> Vec<Text> {
     crate::index::cached(source, &format!("f32_call_arg_local_reuse.whole\0{}", st(name)), || {
         let clean = &part.clean;
@@ -539,7 +540,12 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
     let Some(found) = collect_edits(source, &part) else {
         return vec![];
     };
-    let mut out: Vec<Text> = whole_argument_variants(source, name, &part);
+    // Quarantined: whole-argument reuse cannot prove a local unused or nonvolatile from
+    // source alone. Separate headers and compiler defines/preincludes can hide reads,
+    // writes and qualifiers. Restore only with complete source/header/flags context and
+    // context-keyed shared macro guards; retain the implementation and fixtures below.
+    // The established subexpression lane remains available.
+    let mut out: Vec<Text> = vec![];
     // Individual edits first.
     for e in &found {
         let t = apply_edits(source, &[e]);
@@ -668,8 +674,12 @@ void f(void) {
 ";
 
     #[test]
-    fn whole_float_macro_argument_reuses_both_unused_comma_locals() {
-        let out = run(WHOLE, "f");
+    fn retained_whole_argument_analysis_fixture_is_not_publicly_dispatched() {
+        // This exercises retained implementation, not an enabled public repair.
+        assert!(run(WHOLE, "f").is_empty());
+        let source = cs(WHOLE);
+        let part = view(&source, &cs("f")).unwrap();
+        let out: Vec<String> = whole_argument_variants(&source, &cs("f"), &part).iter().map(|s| st(s)).collect();
         assert_eq!(out.len(), 2, "{out:?}");
         assert!(out[1].contains("    scalar = magnitude(pair(current->values,current->values)) - current->bias;\n    consume(current->values, scalar, current->values);"), "{}", out[1]);
         assert!(run(&out[1], "f").iter().all(|s| !s.contains("scalar = scalar")));
@@ -726,6 +736,17 @@ void f(void) {
         assert!(run(&src, "f").is_empty());
         let src = WHOLE.replace("    consume(", "    while (state.item) consume(");
         assert!(run(&src, "f").is_empty());
+    }
+
+    #[test]
+    fn quarantine_declines_hidden_header_use_even_when_header_is_not_visible() {
+        // A separate header defines INIT as (spare=9.0f) and READ_SPARE as spare.
+        // The public source-only signature cannot see it; no whole binding is safe to offer.
+        let src = WHOLE.replace("void f(void)", "extern void observe(float);\nvoid f(void)")
+            .replace("    consume(", "    INIT;\n    consume(")
+            .replace("            current->values);", "            current->values);\n    observe(READ_SPARE);");
+        assert!(run(&src, "f").is_empty());
+        assert!(run(WHOLE, "f").is_empty());
     }
 
 }
