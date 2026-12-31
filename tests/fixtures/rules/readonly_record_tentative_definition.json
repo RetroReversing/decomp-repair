@@ -1,0 +1,87 @@
+{
+  "rule": "readonly_record_tentative_definition",
+  "function": "sample",
+  "note": "CLI proposal counts; original data ownership is not established by these synthetic sources.",
+  "cases": [
+    {
+      "name": "two_reads",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 1
+    },
+    {
+      "name": "rename",
+      "source": "typedef struct Command { float thrust, side; } Command;\nextern Command keys;\nvoid sample(void) {\n    consume(keys.thrust, keys.side);\n}\n",
+      "children": 1
+    },
+    {
+      "name": "incomplete",
+      "source": "typedef struct Controls Controls;\nextern Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "const",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern const Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "volatile_global",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern volatile Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "volatile_member",
+      "source": "typedef struct Controls { volatile float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "pointer",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls *input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "initializer",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input = {0};\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "one_member",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    consume(input.forward, input.forward);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "field_write",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    input.forward = input.side;\n}\n",
+      "children": 0
+    },
+    {
+      "name": "increment",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    input.forward++; consume(input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "prefix_increment",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    ++input.forward; consume(input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "address",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side); escape(&input);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "whole_write",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input;\nvoid sample(void) {\n    consume(input.forward, input.side); input = other;\n}\n",
+      "children": 0
+    },
+    {
+      "name": "already_defined",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nControls input;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    },
+    {
+      "name": "multi_declarator",
+      "source": "typedef struct Controls { float forward, side; } Controls;\nextern Controls input, other;\nvoid sample(void) {\n    consume(input.forward, input.side);\n}\n",
+      "children": 0
+    }
+  ]
+}
