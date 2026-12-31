@@ -1,0 +1,61 @@
+{
+  "schema": 1,
+  "id": "shift_pair_sign_cast_low_byte",
+  "description": "Companion to shift_pair_sign_cast for its excluded equal-shift low-byte case: (s32)(word << 24) >> 24 becomes (s8)(word & 0xFF). For a complete assignment to an ordinary signed word local, require a bare ordinary nonvolatile u32 local identifier and a signed 32-bit intermediate; keep the assignment destination and later arithmetic unchanged. The cast recovers signed low-byte extraction without narrowing a word local that may later hold 128 after inversion of -128. One native controller-command builder under IDO 5.3 -O2 -mips1 improved 630 to exact 0 with this expression edit alone. All 256 low-byte decode/inversion values agree; optimizer-pass attribution remains unproven. The native shift_pair_sign_cast module only takes 0 < left < right and therefore cannot offer this equal-24 case.",
+  "families": [
+    "shift_pair_sign_cast"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 68,
+  "sites": [
+    {
+      "match": "(?P<head>^[ \\t]*(?P<dest>@IDENT@)[ \\t]*=[ \\t]*)\\(s32\\)[ \\t]*\\([ \\t]*(?P<word>@IDENT@)[ \\t]*<<[ \\t]*(?:24|0x18)[ \\t]*\\)[ \\t]*>>[ \\t]*(?:24|0x18)(?P<tail>[ \\t]*;)",
+      "where": [
+        {
+          "body_before": {
+            "has": "(?m)^[ \\t]*(?:u32|unsigned int)[ \\t]+{word}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "body_before": {
+            "has": "(?m)^[ \\t]*(?:s32|int)[ \\t]+{dest}[ \\t]*;[ \\t]*$"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "dest",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "word",
+            "type": "(?:u32|unsigned int)"
+          }
+        },
+        {
+          "not_volatile": "word"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:_Atomic|atomic_uint|atomic_uint_least32_t)\\b[^;{}]*\\b{word}\\b"
+          }
+        },
+        {
+          "not_volatile": "dest"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:_Atomic|atomic_int|atomic_int_least32_t)\\b[^;{}]*\\b{dest}\\b"
+          }
+        }
+      ],
+      "replace": "{head}(s8)({word} & 0xFF){tail}"
+    }
+  ],
+  "children": {
+    "all": "shift_pair_sign_cast"
+  }
+}
