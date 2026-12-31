@@ -4,6 +4,7 @@
 use super::scoped_locals::{read, Locals};
 use super::pattern_repairs::re;
 use std::collections::BTreeSet;
+use std::rc::Rc;
 
 /// A token of the body, and the variable it mentions.
 type Token = (Vec<char>, Option<usize>, usize);
@@ -37,37 +38,85 @@ fn tokens(locals: &Locals) -> Vec<Token> {
         .collect()
 }
 
-/// For every step, the (variable, step that assigned it) pairs that reach its entry; `usize::MAX` stands for the value
-/// the function began with.
 fn choice(locals: &Locals, k: usize) -> bool {
     let text = &locals.part.clean[locals.steps[k].span.0..locals.steps[k].span.1];
     re(r"&&|\|\||\?").search(text, 0).is_some()
 }
 
-fn reaching(locals: &Locals) -> Vec<BTreeSet<(usize, usize)>> {
+/// Which assignments reach each step's entry. An assignment is a (variable, step) pair, `usize::MAX` standing for the value
+/// the function began with; they are numbered variable by variable, and a step holds a bit for each that reaches it.
+struct Reach {
+    at: Vec<usize>,
+    /// the numbers of each variable's assignments
+    of: Vec<std::ops::Range<usize>>,
+    into: Vec<Vec<u64>>,
+}
+
+impl Reach {
+    /// The steps whose assignment to `var` reaches step `k`.
+    fn places(&self, k: usize, var: usize) -> impl Iterator<Item = usize> + '_ {
+        self.of[var].clone().filter(move |&d| self.into[k][d / 64] >> (d % 64) & 1 != 0).map(|d| self.at[d])
+    }
+}
+
+fn reaching(locals: &Locals) -> Reach {
     let steps = &locals.steps;
-    let mut into: Vec<BTreeSet<(usize, usize)>> = vec![BTreeSet::new(); steps.len()];
-    let Some(entry) = locals.entry else { return into };
-    into[entry] = (0..locals.vars.len()).map(|v| (v, usize::MAX)).collect();
-    let mut todo: Vec<usize> = (0..steps.len()).rev().collect();
-    while let Some(k) = todo.pop() {
-        let mut out: BTreeSet<(usize, usize)> = into[k].iter().copied().filter(|d| !(steps[k].sets.contains(&d.0) || steps[k].writes.contains(&d.0) && !choice(locals, k))).collect();
-        out.extend(steps[k].writes.iter().map(|&v| (v, k)));
-        for &n in &steps[k].next {
-            let before = into[n].len();
-            into[n].extend(out.iter().copied());
-            if into[n].len() != before {
-                todo.push(n);
+    let mut writers: Vec<Vec<usize>> = vec![vec![]; locals.vars.len()];
+    for (k, step) in steps.iter().enumerate() {
+        for &v in &step.writes {
+            writers[v].push(k);
+        }
+    }
+    let (mut at, mut of) = (vec![], vec![]);
+    for list in &writers {
+        let from = at.len();
+        at.extend_from_slice(list);
+        at.push(usize::MAX);
+        of.push(from..at.len());
+    }
+    let words = at.len().div_ceil(64);
+    let set = |bits: &mut [u64], d: usize| bits[d / 64] |= 1 << (d % 64);
+    let mut gens = vec![vec![0u64; words]; steps.len()];
+    let mut kills = vec![vec![0u64; words]; steps.len()];
+    for (k, step) in steps.iter().enumerate() {
+        // an assignment in one arm of a choice leaves what was there
+        let sure = step.writes.iter().filter(|_| !choice(locals, k));
+        for &v in step.sets.iter().chain(sure) {
+            of[v].clone().for_each(|d| set(&mut kills[k], d));
+        }
+        for &v in &step.writes {
+            let own = of[v].clone().find(|&d| at[d] == k).unwrap_or_default();
+            set(&mut gens[k], own);
+        }
+    }
+    let mut into = vec![vec![0u64; words]; steps.len()];
+    if let Some(entry) = locals.entry {
+        of.iter().for_each(|r| set(&mut into[entry], r.end - 1));
+        let mut todo: Vec<usize> = (0..steps.len()).rev().collect();
+        let mut out = vec![0u64; words];
+        while let Some(k) = todo.pop() {
+            for w in 0..words {
+                out[w] = into[k][w] & !kills[k][w] | gens[k][w];
+            }
+            for &n in &steps[k].next {
+                let mut more = false;
+                for w in 0..words {
+                    more |= out[w] & !into[n][w] != 0;
+                    into[n][w] |= out[w];
+                }
+                if more {
+                    todo.push(n);
+                }
             }
         }
     }
-    into
+    Reach { at, of, into }
 }
 
 /// What a read can hold: the constants and the assignments (by the place of their statement, the same in both texts) it
 /// may come from. A plain copy `a = b;` holds what `b` held there, so reading the copy for the original is no change.
-fn values(l: &Locals, t: &[Token], reach: &[BTreeSet<(usize, usize)>], k: usize, v: usize, seen: &mut BTreeSet<(usize, usize)>, out: &mut BTreeSet<Vec<char>>) {
-    for &(var, at) in reach[k].iter().filter(|d| d.0 == v) {
+fn values(l: &Locals, t: &[Token], reach: &Reach, k: usize, var: usize, seen: &mut BTreeSet<(usize, usize)>, out: &mut BTreeSet<Vec<char>>) {
+    for at in reach.places(k, var) {
         if at == usize::MAX {
             let began = if l.vars[var].param { format!("param {}", l.vars[var].name.iter().collect::<String>()) } else { "unset".to_string() };
             out.insert(began.chars().collect());
@@ -145,68 +194,95 @@ fn skeleton(text: &[char]) -> Vec<char> {
     out
 }
 
+type Values = Option<BTreeSet<Vec<char>>>;
+
+/// What one text says of its locals. The source's is kept while its children are read, each token's values once.
+struct Analysis {
+    locals: Locals,
+    tokens: Vec<Token>,
+    reach: Reach,
+    reads: Vec<std::cell::OnceCell<Values>>,
+}
+
+impl Analysis {
+    fn of(text: &[char], name: &[char]) -> Option<Analysis> {
+        let locals = read(text, name)?;
+        let tokens = tokens(&locals);
+        let reach = reaching(&locals);
+        let reads = tokens.iter().map(|_| Default::default()).collect();
+        Some(Analysis { locals, tokens, reach, reads })
+    }
+
+    /// The values the variable named at token `at` can hold there, `None` where it is not read.
+    fn read_at(&self, at: usize) -> &Values {
+        self.reads[at].get_or_init(|| {
+            let (l, word) = (&self.locals, &self.tokens[at]);
+            let v = word.1?;
+            let k = l.step_at(word.2)?;
+            if l.vars[v].pinned || !l.steps[k].reads.contains(&v) {
+                return None;
+            }
+            // a step that assigns the name itself, then reads it in the same expression, is read after its own write
+            let text = &l.part.clean[l.steps[k].span.0..l.steps[k].span.1];
+            if l.steps[k].writes.contains(&v) && re(r"&&|\|\||,|\?").search(text, 0).is_some() {
+                return None;
+            }
+            // a plain assignment's left side reads nothing
+            let mut after = word.2 + word.0.len();
+            while l.part.clean.get(after).is_some_and(|c| c.is_whitespace()) {
+                after += 1;
+            }
+            if l.part.clean.get(after) == Some(&'=') && l.part.clean.get(after + 1) != Some(&'=') {
+                return None;
+            }
+            let mut out = BTreeSet::new();
+            values(l, &self.tokens, &self.reach, k, v, &mut BTreeSet::new(), &mut out);
+            Some(out)
+        })
+    }
+}
+
 /// Whether `child` is anything but a renaming of `source`'s locals, or one that leaves every read its values.
 pub fn renames_keep_values(source: &[char], child: &[char], name: &[char]) -> bool {
-    if source == child || skeleton(source) != skeleton(child) {
+    if source == child || *crate::index::cached(source, "same_values.skeleton", || Rc::new(skeleton(source))) != skeleton(child) {
         return true;
     }
-    let (Some(a), Some(b)) = (read(source, name), read(child, name)) else { return true };
-    let (x, y) = (tokens(&a), tokens(&b));
-    if x.len() != y.len() || x.iter().zip(&y).any(|(p, q)| p.1.is_some() != q.1.is_some() || (p.1.is_none() && p.0 != q.0)) {
+    let key = format!("same_values.{}", name.iter().collect::<String>());
+    let parent = crate::index::cached(source, &key, || Rc::new(Analysis::of(source, name)));
+    let (Some(a), Some(b)) = (parent.as_ref(), Analysis::of(child, name)) else { return true };
+    let (x, y) = (&a.tokens, &b.tokens);
+    if x.len() != y.len() || x.iter().zip(y).any(|(p, q)| p.1.is_some() != q.1.is_some() || (p.1.is_none() && p.0 != q.0)) {
         return true;
     }
     // the same statements in another order are a move, which other guards judge
-    if statements(&x) == statements(&y) {
+    if statements(x) == statements(y) {
         return true;
     }
     // Which way through `a && (t = f()) && ..` sets `t` is not followed, so such a name is not judged
     let chosen = |l: &Locals, v: usize| (0..l.steps.len()).any(|k| l.steps[k].writes.contains(&v) && !l.steps[k].sets.contains(&v) && choice(l, k));
-    if x.iter().zip(&y).any(|(p, q)| p.0 != q.0 && (p.1.is_some_and(|v| chosen(&a, v)) || q.1.is_some_and(|v| chosen(&b, v)))) {
+    if x.iter().zip(y).any(|(p, q)| p.0 != q.0 && (p.1.is_some_and(|v| chosen(&a.locals, v)) || q.1.is_some_and(|v| chosen(&b.locals, v)))) {
         return true;
     }
     // the reads of a name the source never set hold nothing to keep
     let unset: Vec<char> = "unset".chars().collect();
-    let (ra, rb) = (reaching(&a), reaching(&b));
     // the values each statement reads, whatever order it names them in
-    let reads = |l: &Locals, t: &[Token], r: &[BTreeSet<(usize, usize)>], at: usize| -> Option<BTreeSet<Vec<char>>> {
-        let (word, k) = (&t[at], l.step_at(t[at].2)?);
-        let v = word.1?;
-        if l.vars[v].pinned || !l.steps[k].reads.contains(&v) {
-            return None;
-        }
-        // a step that assigns the name itself, then reads it in the same expression, is read after its own write
-        let text = &l.part.clean[l.steps[k].span.0..l.steps[k].span.1];
-        if l.steps[k].writes.contains(&v) && re(r"&&|\|\||,|\?").search(text, 0).is_some() {
-            return None;
-        }
-        // a plain assignment's left side reads nothing
-        let mut after = word.2 + word.0.len();
-        while l.part.clean.get(after).is_some_and(|c| c.is_whitespace()) {
-            after += 1;
-        }
-        if l.part.clean.get(after) == Some(&'=') && l.part.clean.get(after + 1) != Some(&'=') {
-            return None;
-        }
-        let mut out = BTreeSet::new();
-        values(l, t, r, k, v, &mut BTreeSet::new(), &mut out);
-        Some(out)
-    };
-    let mut held: std::collections::BTreeMap<usize, (Vec<BTreeSet<Vec<char>>>, Vec<BTreeSet<Vec<char>>>)> = Default::default();
+    let mut held: std::collections::BTreeMap<usize, (Vec<&BTreeSet<Vec<char>>>, Vec<&BTreeSet<Vec<char>>>)> = Default::default();
     for at in 0..x.len() {
-        let (Some(p), Some(q)) = (reads(&a, &x, &ra, at), reads(&b, &y, &rb, at)) else { continue };
-        let Some(k) = a.step_at(x[at].2) else { continue };
-        let entry = held.entry(k).or_default();
+        let (Some(p), Some(q)) = (a.read_at(at), b.read_at(at)) else { continue };
+        let Some(k) = a.locals.step_at(x[at].2) else { continue };
         if p.len() == 1 && p.contains(&unset) {
             continue;
         }
+        let entry = held.entry(k).or_default();
         entry.0.push(p);
         entry.1.push(q);
     }
-    held.into_values().all(|(mut p, mut q)| {
+    let kept = held.into_values().all(|(mut p, mut q)| {
         p.sort();
         q.sort();
         p == q
-    })
+    });
+    kept
 }
 
 /// The modules that rename locals only to steer the compiler's registers: each was seen writing children that read
