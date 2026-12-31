@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "readonly_record_tentative_definition",
+  "description": "Companion JSON proposal for extern_record_tentative_definition when a complete record global is only read through multiple named members. Drop extern, retaining the record type and symbol. IDO 7.1 -O2 -mips1 controlled input-record case: extern330, tentative definition0; it shares one high-address load. The measured record is original zeroed BSS, with its exact extent independently verified by a caller copy and startup clearing. This rule cannot verify linker ownership, original section or initialized-data preservation: a child is only a judged candidate, and those storage facts must be checked before saving. No claim of universal refactoring equivalence or compiler mechanism. Existing Rust family requires a member store; this JSON companion covers the read-only side without widening that module.",
+  "families": [
+    "extern_record_tentative_definition"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 184,
+  "sites": [
+    {
+      "in": "declarations",
+      "match": "^(?P<lead>[ \\t]*)extern[ \\t]+(?P<ty>(?!(?:const|volatile|unsigned|signed|char|short|int|long|float|double|void)\\b|[su](?:8|16|32|64)\\b|f(?:32|64)\\b)(?:struct[ \\t]+)?@IDENT@)[ \\t]+(?P<sym>@IDENT@)[ \\t]*;",
+      "where": [
+        {
+          "not_volatile": "sym"
+        },
+        {
+          "size_of": {
+            "group": "sym",
+            "as": "record_bytes"
+          }
+        },
+        {
+          "number_holds": "record_bytes > 0"
+        },
+        {
+          "body_around": {
+            "lacks": "&\\s*{sym}\\b|(?:\\+\\+|--)\\s*{sym}\\s*\\.|\\b{sym}\\s*\\.[^;{}\\n]*(?:\\+\\+|--|(?<![=!<>])=(?!=))|\\b{sym}\\s*=(?!=)"
+          }
+        }
+      ],
+      "replace": "{lead}{ty} {sym};",
+      "required": true
+    },
+    {
+      "match": "(?P<read>\\b(?P<base>@SAME:sym@)\\s*\\.\\s*(?P<a>@IDENT@)[\\s\\S]*?\\b@SAME:sym@\\s*\\.\\s*(?P<b>@IDENT@))",
+      "where": [
+        {
+          "group_differs": {
+            "group": "a",
+            "from": [
+              "b"
+            ]
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "a",
+            "type": "(?![\\s\\S]*\\bvolatile\\b)[\\s\\S]+"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "b",
+            "type": "(?![\\s\\S]*\\bvolatile\\b)[\\s\\S]+"
+          }
+        },
+        {
+          "not_volatile": "a"
+        },
+        {
+          "not_volatile": "b"
+        }
+      ],
+      "replace": "{read}",
+      "required": true,
+      "present": true
+    }
+  ],
+  "children": {
+    "all": "extern_record_tentative_definition",
+    "require_all_sites": true
+  }
+}
