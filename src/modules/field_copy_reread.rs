@@ -12,6 +12,17 @@ use super::cs;
 use crate::pyre::DOTALL;
 use std::collections::{BTreeMap, BTreeSet};
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "field_copy_reread",
+    families: &["field_copy_reread", "field_copy_reread_arity"],
+    needs: &["source", "name", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 type Text = Vec<char>;
 type Caps = Vec<Option<usize>>;
 type R<T> = Result<T, ()>;

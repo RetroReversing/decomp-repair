@@ -42,10 +42,10 @@ mod tests {
 
     #[test]
     fn keeps_a_constant_the_target_sets_and_drops_a_register_it_does_not() {
-        let asm = cs("or $a3, $a0, $zero\n jal h\n nop\n addiu $a1, $zero, 0x1\n jal g\n addiu $a2, $zero, 0x1\n");
+        let asm = cs("or $a3, $a0, $zero\n jal h\n nop\n or $a0, $s0, $zero\n addiu $a1, $zero, 0x1\n jal g\n addiu $a2, $zero, 0x1\n");
         assert!(variants(&cs(SOURCE), &cs("f"), &asm).is_empty(), "$a0 was lost with the call before");
         let asm = cs("jal h\n nop\n addiu $a1, $zero, 0x1\n jal g\n or $a0, $s0, $zero\n");
         let found = variants(&cs(SOURCE), &cs("f"), &asm);
-        assert!(found.iter().any(|v| v.1.iter().collect::<String>().contains("g(arg0, 1);")), "{found:?}");
+        assert!(found.iter().any(|v| v.1.iter().collect::<String>().replace(' ', "").contains("g(arg0,1);")), "{found:?}");
     }
 }

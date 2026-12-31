@@ -12,6 +12,17 @@ use crate::pyre::Regex;
 use crate::scan::py_isspace;
 use std::sync::OnceLock;
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "repeated_index_argument",
+    families: &["repeated_index_argument"],
+    needs: &["source", "name", "asm"],
+    order: 1000,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 type Text = Vec<char>;
 
 const FAMILY: &str = "repeated_index_argument";
@@ -152,7 +163,7 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             let (source, name) = (text(a[0]), text(a[1]));
             let asm = text(a.get(2).copied().unwrap_or(""));
             let mut v = variants(&source, &name);
-            v.retain(|(_, child)| super::call_slots::keeps(&source, &cs(child), &name, &asm));
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,

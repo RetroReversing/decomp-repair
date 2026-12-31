@@ -8,6 +8,17 @@ use super::{cs, escape, rx};
 use crate::pyre::{Regex, DOTALL};
 use std::collections::BTreeSet;
 
+pub const REPAIR_META: super::RustRepairMeta = super::RustRepairMeta {
+    module: "stray_global_call_argument",
+    families: &["stray_global_call_argument"],
+    needs: &["source", "name", "header", "asm"],
+    order: 50,
+    lanes: &["draft", "beam", "local"],
+    archs: &[],
+    directives: false,
+    sdk: false,
+};
+
 type Text = Vec<char>;
 const FAMILY: &str = "stray_global_call_argument";
 const IDENT: &str = r"[A-Za-z_]\w*";

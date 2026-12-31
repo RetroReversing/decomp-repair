@@ -396,7 +396,7 @@ mod tests {
 
     #[test]
     fn a_constant_the_target_sets_stays() {
-        assert!(!kept(THREE, TWO, "jal g0\n nop\n addiu $a1, $zero, 0x1\n jal g\n addiu $a2, $zero, 0x1\n"));
+        assert!(!kept(THREE, TWO, "jal h\n nop\n or $a0, $s0, $zero\n addiu $a1, $zero, 0x1\n jal g\n addiu $a2, $zero, 0x1\n"));
     }
 
     #[test]
