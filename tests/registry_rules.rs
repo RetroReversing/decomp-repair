@@ -973,3 +973,19 @@ fn a_member_call_result_can_be_copied_inside_the_same_assignment() {
         assert!(run(&source).is_empty(), "unsafe or unrelated shape: {source}");
     }
 }
+
+
+#[test]
+fn float_zero_assignment_spellings_change_as_a_set_without_touching_expressions() {
+    let run = |src: &str| {
+        registry::run("rule:ido_float_zero_compare_int_literal", &Context::new(src, "f").with("asm", decomprepair_core::value::Value::str("mtc1 $zero, $f0\n")))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "void f(void) {\n    float chance;\n    state.actor->timer = 0.0f;\n    chance = 0.0F;\n}\n";
+    let children = run(src);
+    assert_eq!(children.len(), 3);
+    assert!(children.contains(&src.replace("0.0f", "0").replace("0.0F", "0")));
+    let untouched = "void f(void) {\n    float chance = 0.0f;\n    x += 0.0f;\n    x = x + 0.0f;\n    x = -0.0f;\n    x = 100.0f;\n    x = 0.01f;\n    x = 0.0f + x;\n    if (x == 0.0f) use(0.0f);\n    /* x = 0.0f; */\n    puts(\"x = 0.0f;\");\n}\n";
+    assert!(run(untouched).is_empty());
+    assert!(run(&src.replace("0.0f", "0").replace("0.0F", "0")).is_empty());
+}
