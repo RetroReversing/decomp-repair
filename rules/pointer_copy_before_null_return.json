@@ -1,0 +1,72 @@
+{
+  "schema": 1,
+  "id": "pointer_copy_before_null_return",
+  "description": "Companion in exit_guard_assign_hoist for an ordinary pointer copied immediately after an unbraced null-return guard: if (!head) return; node = head; becomes node = head; if (!node) return;. Reuse the existing pointer local and retarget the guard to that copy. Require a bare object-pointer identifier source, a distinct ordinary pointer local declared at function scope before nested blocks, a statement boundary, and no volatile/atomic declarations or source directives. The moved local write is dead on the bare-return path; no call or dereference moves. One native particle emitter under IDO 7.1 -O2 -mips1 improved235 to exact0 with only this edit: target loads the saved pointer before the null test while the original tests a temporary then copies it in the branch slot. No optimizer-pass attribution is claimed. Existing exit_guard_assign_hoist requires braces and does not retarget the test.",
+  "families": [
+    "exit_guard_assign_hoist"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 90,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\A(?![\\s\\S]*\\b(?:volatile|_Atomic|atomic_[A-Za-z_]\\w*)\\b)(?![\\s\\S]*^[ \\t]*#)(?P<prefix>[\\s\\S]+)\\Z",
+      "replace": "{prefix}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*![ \\t]*(?P<head>@IDENT@)[ \\t]*\\)[ \\t]*\\n(?P<retlead>[ \\t]+)return[ \\t]*;[ \\t]*\\n(?P=lead)(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P=head)[ \\t]*;",
+      "where": [
+        {
+          "group_differs": {
+            "group": "ptr",
+            "from": [
+              "head"
+            ]
+          }
+        },
+        {
+          "declared_as": {
+            "group": "ptr",
+            "type": "(?:(?:struct|union) )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "head",
+            "type": "(?:(?:struct|union) )?[A-Za-z_]\\w* \\*"
+          }
+        },
+        {
+          "not_volatile": "ptr"
+        },
+        {
+          "not_volatile": "head"
+        },
+        {
+          "body_before": {
+            "has": "\\A\\{[^{}]*^[ \\t]*(?:(?:struct|union)[ \\t]+)?[A-Za-z_]\\w*[ \\t]*\\*[ \\t]*{ptr}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "has": "[;{}][ \\t\\r\\n]*\\Z"
+          }
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:volatile|_Atomic|atomic_[A-Za-z_]\\w*)\\b|^[ \\t]*#"
+          }
+        }
+      ],
+      "replace": "{lead}{ptr} = {head};\n{lead}if (!{ptr})\n{retlead}return;"
+    }
+  ],
+  "children": {
+    "all": "exit_guard_assign_hoist",
+    "require_all_sites": true
+  }
+}
