@@ -1033,6 +1033,8 @@ struct Loop<'a> {
     bound: Option<(Ex, i64)>,
     /// The remainder's `+=` on a typed pointer counts bytes (see `advance`).
     literal: bool,
+    /// Every walking pointer is set on the way into the pair, so it starts the same each time the pair runs.
+    set_ahead: bool,
 }
 
 /// Bytes per element of a pointee.
@@ -1468,6 +1470,7 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
         four_setup,
         bound,
         literal,
+        set_ahead: false,
     })
 }
 
@@ -1772,7 +1775,9 @@ fn widen<'a>(function: &Function, found: &mut Loop<'a>, parent: &'a Stmt) {
     let mut moved: Vec<&Stmt> = keep.clone();
     moved.extend(found.setup.iter());
     let read = function.read_outside(parent.start, parent.end);
-    if assigned(&moved).iter().any(|v| *v != found.counter && read.contains(v)) {
+    // A global written there, too.
+    let own = |v: &String| function.locals.contains(v) || function.params.contains(v);
+    if assigned(&moved).iter().any(|v| *v != found.counter && (read.contains(v) || !own(v))) {
         return;
     }
     found.count = count;
@@ -1794,6 +1799,8 @@ fn find_loops<'a>(function: &'a Function, path: &mut Vec<Frame<'a>>, stmts: &'a 
                 && ends_at_count(function, path, &found)
             {
                 let took_all = found.end != s.end;
+                let here = assigned(&found.setup);
+                found.set_ahead = found.steps.keys().all(|w| here.contains(w) || last_set(path, w).is_some());
                 if let Some(p) = parent {
                     widen(function, &mut found, p);
                 }
@@ -2280,7 +2287,7 @@ fn rewrite(
     form: Form,
 ) -> Option<Vec<char>> {
     let mut taken: BTreeSet<String> = words(&clean.iter().collect::<String>()).iter().map(|w| w.to_string()).collect();
-    let index = fresh("i", &mut taken);
+    let fresh_index = fresh("i", &mut taken);
     let mut pointers: BTreeMap<(String, String), String> = BTreeMap::new();
     let mut floats: Vec<String> = Vec::new();
     let mut edits = Vec::new();
@@ -2289,7 +2296,11 @@ fn rewrite(
         let (from, to) = (found.start, found.end);
         let read = function.read_outside(from, to);
         // The counter and the walking pointers are gone from this form, so nothing else may read them.
-        if read.contains(&found.counter) || found.steps.keys().any(|v| read.contains(v)) {
+        // (A pointer an outer loop carries from pair to pair is not set on the way in: it keeps walking.) A counter
+        // read later stays the index, and ends at the count as it did; where the unrolled loop counted by a pointer
+        // it ended at the remainder instead.
+        let kept = read.contains(&found.counter);
+        if !found.set_ahead || kept && found.bound.is_some() || found.steps.keys().any(|v| read.contains(v)) {
             continue;
         }
         // A variable read anywhere outside what goes is an output of the loop, and so is one a round reads before it
@@ -2321,11 +2332,11 @@ fn rewrite(
         if found.round.iter().any(|s| eval.run(std::slice::from_ref(*s)).is_none()) || eval.effects.is_empty() {
             continue;
         }
-        rounds.push((found, eval.effects));
+        rounds.push((found, eval.effects, kept));
     }
-    let plain_names = Names { index: index.clone(), pointers: BTreeMap::new() };
+    let plain_names = Names { index: fresh_index.clone(), pointers: BTreeMap::new() };
     let mut unsigned: BTreeMap<(String, i64), String> = BTreeMap::new();
-    for (_, effects) in &rounds {
+    for (_, effects, _) in &rounds {
         let mut exprs = Vec::new();
         effect_exprs(effects, &mut exprs);
         for e in exprs {
@@ -2338,7 +2349,8 @@ fn rewrite(
             });
         }
     }
-    for (found, mut effects) in rounds {
+    for (found, mut effects, kept) in rounds {
+        let index = if kept { found.counter.clone() } else { fresh_index.clone() };
         let span = (opening + found.start, opening + found.end);
         retype_effects(&mut effects, &unsigned, &plain_names);
         if form == Form::Floats {
@@ -2415,7 +2427,11 @@ fn rewrite(
         let pt = pointer_type(ty);
         decls.push_str(&format!("\n    {pt}{local} = ({}) {base};", pt.trim_end()));
     }
-    decls.push_str(&format!("\n    s32 {index};"));
+    if edits.iter().any(|(_, _, new)| {
+        lex(new).iter().any(|t| t.text == fresh_index)
+    }) {
+        decls.push_str(&format!("\n    s32 {fresh_index};"));
+    }
     for f in &floats {
         decls.push_str(&format!("\n    f32 {f};"));
     }
@@ -2645,6 +2661,33 @@ block_5:
         assert!(children[0].contains("[i] = value;") && !children[0].contains("i * "), "{}", children[0]);
         let walk = children.last().unwrap();
         assert!(walk.contains("*var_v1 = value;\n        var_v1 += 1;"), "{walk}");
+    }
+
+    #[test]
+    fn a_pointer_an_outer_loop_carries_keeps_walking() {
+        let src = COPY
+            .replace("    var_v0 = 0;\n    if (count > 0) {", "    do {\n    var_v0 = 0;\n    if (count > 0) {")
+            .replace("        }\n    }\n}\n", "        }\n    }\n    rows -= 1;\n    } while (rows != 0);\n}\n")
+            .replace("u8 *to, u8 *from", "u8 *to, u8 *from, s32 rows");
+        let children = run(&src, "f");
+        assert_eq!(children.len(), 1, "{src}\n{children:?}");
+        assert!(children[0].contains("var_a0 += 1;"), "{}", children[0]);
+    }
+
+    #[test]
+    fn nothing_moves_out_of_the_count_test_that_more_than_the_loop_sees() {
+        let src = COPY.replace("        temp_t0 = count & 3;\n", "        D_80000000 = 1;\n        temp_t0 = count & 3;\n");
+        for child in run(&src, "f") {
+            assert!(child.contains("if (count > 0) {"), "{child}");
+        }
+    }
+
+    #[test]
+    fn a_counter_read_later_stays_the_index() {
+        let src = COPY.replace("        }\n    }\n}\n", "        }\n    }\n    g(var_v0);\n}\n");
+        let first = run(&src, "f").remove(0);
+        assert!(first.contains("for (var_v0 = 0; var_v0 < count; var_v0++) {"), "{first}");
+        assert!(first.contains("((u8 *) var_a0)[var_v0] = ((u8 *) var_a1)[var_v0];") && !first.contains("s32 i;"), "{first}");
     }
 
     #[test]
