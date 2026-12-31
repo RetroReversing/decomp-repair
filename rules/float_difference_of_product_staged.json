@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "float_difference_of_product_staged",
+  "description": "A three-term float difference of casts stored in one statement, `x = (f32) (((f32) (a) - (p[n] * 200.0f)) - (f32) (c));`, staged through one f32 local: `t = (f32) (a); t = t - p[n] * 200.0f; x = t - (f32) (c);`. Every operand is an f32, so the values are the same; the reused local gives the running value and the subtracted term the target's registers. All such statements share the local. Case: an N64 grid placement with two such stores (KMC GCC 2.7.2 -O1), 65 -> 0.",
+  "families": [
+    "float_difference_of_product_staged"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)(?P<x>M2C_FIELD\\([^;=\\n]+?, f32 \\*, \\w+\\)|[A-Za-z_][\\w.>\\-]*) = \\(f32\\) \\(\\(\\(f32\\) (?P<a>\\([^;\\n]+?\\)) - \\((?P<b>M2C_FIELD\\([^;\\n]+?, f32 \\*, \\w+\\) \\* [0-9]+\\.[0-9]+f)\\)\\) - \\(f32\\) (?P<c>\\([^;\\n]+?\\))\\);",
+      "declare": "f32 __diff;",
+      "replace": "{lead}__diff = (f32) {a};\n{lead}__diff = __diff - ({b});\n{lead}{x} = (f32) (__diff - (f32) {c});"
+    }
+  ],
+  "children": {
+    "all": "float_difference_of_product_staged"
+  },
+  "gate": [
+    {
+      "asm_has": [
+        {
+          "op": "sub.s"
+        },
+        {
+          "op": "mul.s"
+        },
+        {
+          "op": "cvt.s.w"
+        }
+      ]
+    }
+  ]
+}

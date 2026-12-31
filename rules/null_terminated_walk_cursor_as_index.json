@@ -1,0 +1,44 @@
+{
+  "schema": 1,
+  "id": "null_terminated_walk_cursor_as_index",
+  "description": "A pointer cursor over a NULL-terminated array, `for (p = D; *p != NULL; p++) { r = *p; ... }` where the body names `p` nowhere else and nothing reads it after, written with an index: `for (i = 0; D[i] != NULL; i++) { r = D[i]; ... }`. The elements read are the same; IDO then loads the first element by the symbol and builds the cursor apart from it. Case: an N64 maximum over a table of records (IDO 7.1 -O2), 280 -> 0.",
+  "families": [
+    "null_terminated_walk_cursor_as_index"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?<=\\n)(?P<lead>[ \\t]*)for \\((?P<p>@IDENT@) = (?P<a>@IDENT@); \\*(?P=p) != NULL; (?P=p)\\+\\+\\) \\{(?P<nl>\\n[ \\t]*)(?P<r>@IDENT@) = \\*(?P=p);(?P<body>(?:(?!\\b(?P=p)\\b)[\\s\\S])*?)\\n(?P=lead)\\}",
+      "where": [
+        {
+          "declared_as": {
+            "group": "a",
+            "type": "(?:extern )?\\w+ ?\\*+ ?\\[\\w*\\]"
+          }
+        },
+        {
+          "never_read_after": "p"
+        },
+        {
+          "group_differs": {
+            "group": "r",
+            "from": [
+              "p",
+              "a"
+            ]
+          }
+        }
+      ],
+      "declare": "s32 __i;",
+      "drop_unused": [
+        "p"
+      ],
+      "replace": "{lead}for (__i = 0; {a}[__i] != NULL; __i++) {{nl}{r} = {a}[__i];{body}\n{lead}}"
+    }
+  ],
+  "children": {
+    "all": "null_terminated_walk_cursor_as_index"
+  }
+}

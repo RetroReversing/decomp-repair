@@ -1,0 +1,50 @@
+{
+  "schema": 1,
+  "id": "early_zero_guards_result_join_beside_returns",
+  "description": "A function whose early exits `return 1;` and whose main path does too after `if (a != b) { return 0; } if (c != 0) { return 0; }`, with the main path as one block and its result in a local: `if (a == b && c == 0) { ... ret = 1; } else { ret = 0; } return ret;`, the exits before it left as `return 1;`. An arm of the main path that ends in `return 1;` with only closing braces between the rest of its block and the end becomes an if/else, so it joins too. KMC GCC 2.7.2 -O1: with one `return 1` at the end the last jump pass merges every `li $v0, 1; j end` into it and inverts the branch around the last one; here the code before the end is the zero arm, so the exits merge only with each other and one of them keeps its own block (`beqz; nop; .L: j end; li $v0, 1`, reached from another branch). The delay-slot pass then copies the zero into the guards' slots and deletes that arm. Case: an 804-instruction N64 player-update function (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O1): 299 differing words -> 0; either half alone leaves 299.",
+  "families": [
+    "early_zero_guards_result_join_beside_returns"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 130,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*(?P<a>[\\w.>\\[\\]-]+)[ \\t]*!=[ \\t]*(?P<b>[\\w.>\\[\\]-]+)[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+0[ \\t]*;\\s*\\}\\s*if[ \\t]*\\([ \\t]*(?P<c>[\\w.>\\[\\]-]+)[ \\t]*!=[ \\t]*(?P<d>[\\w.>\\[\\]-]+)[ \\t]*\\)[ \\t]*\\{\\s*return[ \\t]+0[ \\t]*;\\s*\\}(?=(?P<rest>@BODY@)\\}\\s*$)",
+      "required": true,
+      "where": [
+        {
+          "asm_matches": "^nop\\n(?P<l>\\.L\\w+):\\nj (?P<e>\\.L\\w+)\\naddiu \\$v0, \\$zero, (?:0x)?1\\n"
+        },
+        {
+          "group_lacks": {
+            "group": "rest",
+            "word": "goto"
+          }
+        }
+      ],
+      "declare": "s32 __ret;",
+      "replace": "{lead}if ({a} == {b} && {c} == {d}) {"
+    },
+    {
+      "match": "^(?P<l2>[ \\t]*)return[ \\t]+1[ \\t]*;\\s*\\}\\s*\\Z",
+      "required": true,
+      "replace": "{l2}__ret = 1;\n{l2}} else {\n{l2}    __ret = 0;\n{l2}}\n{l2}return __ret;\n}"
+    },
+    {
+      "match": "^(?P<l3>[ \\t]*)[ \\t]+return[ \\t]+1[ \\t]*;[ \\t]*\\n(?P=l3)\\}(?!\\s*else\\b)(?P<tail>(?!\\s*break\\b)@BODY@)\\}(?=(?:\\s*else\\s*(?:if\\s*@PARENS@\\s*)?\\{@BODY@\\})?(?:\\s*\\}(?:\\s*else\\s*(?:if\\s*@PARENS@\\s*)?\\{@BODY@\\})?)?(?:\\s*\\}(?:\\s*else\\s*(?:if\\s*@PARENS@\\s*)?\\{@BODY@\\})?)?(?:\\s*\\}(?:\\s*else\\s*(?:if\\s*@PARENS@\\s*)?\\{@BODY@\\})?)?(?:\\s*\\}(?:\\s*else\\s*(?:if\\s*@PARENS@\\s*)?\\{@BODY@\\})?)?(?:\\s*\\}(?:\\s*else\\s*(?:if\\s*@PARENS@\\s*)?\\{@BODY@\\})?)?\\s*return\\s+1\\s*;\\s*\\}\\s*\\Z)",
+      "where": [
+        {
+          "body_before": {
+            "lacks": "^(?P<i>[ \\t]*)(?:for|while|do)\\b[^\\n]*\\{[ \\t]*$(?![\\s\\S]*?^(?P=i)\\})"
+          }
+        }
+      ],
+      "replace": "{l3}} else {{tail}\n{l3}}\n}"
+    }
+  ],
+  "children": {
+    "all": "early_zero_guards_result_join_beside_returns"
+  }
+}
