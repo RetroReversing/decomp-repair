@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "id": "cached_pointer_member_difference_reread",
+  "description": "Keep a cached owner link for its guard and later uses, but read one member through the owner link in the first difference inside the guard: p = obj->child; if (p != 0 && ...) { d = obj->x[k] - p->x[k]; becomes d = obj->x[k] - obj->child->x[k]. The copy and every other use stay. Require an ordinary declared pointer local and typed pointer link, adjacent copy/guard/first difference, a null check on the local, constant optional indices, and no calls, assignments or increments in the intervening guard. This is a guarded source candidate, not a general alias-equivalence proof. An IDO 7.1 -O2 -mips1 native movement routine improved 301 to exact 0 with only this reread; all frame offsets also matched. The frame change is observed and no optimization-pass cause is claimed. The all-reads field_copy_reread family cannot retain the later cached uses as this candidate does.",
+  "families": [
+    "cached_pointer_member_difference_reread"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "(?P<head>^(?P<lead>[ \\t]*)(?P<local>@IDENT@)[ \\t]*=[ \\t]*(?P<owner>@IDENT@)->(?P<link>@IDENT@);[ \\t]*\\n[ \\t]*if[ \\t]*\\((?=[^;{}()\\n]*(?<![\\w.>])(?P=local)[ \\t]*!=[ \\t]*(?:0|NULL)\\b)(?![^;{}()\\n]*(?:\\+\\+|--|(?<![=!<>])=(?!=)))[^;{}()\\n]*\\)[ \\t]*\\{[ \\t]*\\n[ \\t]*(?P<result>@IDENT@)[ \\t]*=[ \\t]*@IDENT@->@IDENT@(?:\\[[0-9]+\\])?[ \\t]*-[ \\t]*)(?P=local)->(?P<member>@IDENT@)(?P<index>(?:\\[[0-9]+\\])?);",
+      "where": [
+        {
+          "body_before": {
+            "has": "\\b(?:struct[ \\t]+)?[A-Za-z_]\\w*[ \\t]+\\*[ \\t]*{local}[ \\t]*;"
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "&[ \\t]*{local}\\b|\\b(?:static|extern|volatile)\\b[^;\\n]*\\b{local}\\b"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "local",
+            "type": "(?:struct )?[A-Za-z_]\\w* ?\\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "link",
+            "type": "(?:struct )?[A-Za-z_]\\w* ?\\*"
+          }
+        },
+        {
+          "not_volatile": "local"
+        },
+        {
+          "not_volatile": "owner"
+        },
+        {
+          "not_volatile": "link"
+        },
+        {
+          "not_volatile": "member"
+        },
+        {
+          "group_differs": {
+            "group": "local",
+            "from": [
+              "owner",
+              "result"
+            ]
+          }
+        }
+      ],
+      "replace": "{head}{owner}->{link}->{member}{index};"
+    }
+  ],
+  "children": {
+    "all": "cached_pointer_member_difference_reread"
+  }
+}

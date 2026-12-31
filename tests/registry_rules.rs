@@ -989,3 +989,46 @@ fn float_zero_assignment_spellings_change_as_a_set_without_touching_expressions(
     assert!(run(untouched).is_empty());
     assert!(run(&src.replace("0.0f", "0").replace("0.0F", "0")).is_empty());
 }
+
+#[test]
+fn one_member_read_uses_the_owner_link_while_the_cached_pointer_stays() {
+    let run = |src: &str| {
+        registry::run("rule:cached_pointer_member_difference_reread", &Context::new(src, "f"))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "typedef struct Node { struct Node *child; float pos[3]; } Node;\nextern Node *sentinel;\nvoid f(Node *owner, int pass) {\n    Node *held;\n    float delta;\n    held = owner->child;\n    if (pass == 0 && held != 0 && held != sentinel) {\n        delta = owner->pos[1] - held->pos[1];\n        consume(delta);\n    }\n    callback(owner);\n    consume(held);\n}\n";
+    let fixed = src.replace("- held->pos", "- owner->child->pos");
+    assert_eq!(run(src), [fixed.clone()]);
+    assert!(run(&fixed).is_empty());
+    let scalar = src.replace("float pos[3];", "float pos;").replace("pos[1]", "pos");
+    assert_eq!(run(&scalar), [scalar.replace("- held->pos", "- owner->child->pos")]);
+    let null = src.replace("held != 0", "held != NULL");
+    assert_eq!(run(&null), [null.replace("- held->pos", "- owner->child->pos")]);
+    // A later callback and cached read must stay; side effects before the selected read must refuse it.
+    for source in [
+        src.replace("Node *held;", "Node * volatile held;"),
+        src.replace("Node *held;", "volatile Node *held;"),
+        src.replace("Node *owner,", "volatile Node *owner,"),
+        src.replace("struct Node *child;", "struct Node * volatile child;"),
+        src.replace("float pos[3];", "volatile float pos[3];"),
+        src.replace("Node *held;", "static Node *held;"),
+        src.replace("    Node *held;\n", "").replace("extern Node *sentinel;", "extern Node *sentinel;\nextern Node *held;"),
+        src.replace("    held = owner->child;", "    expose(&held);\n    held = owner->child;"),
+        src.replace("pass == 0", "ready()"),
+        src.replace("pass == 0", "pass++ == 0"),
+        src.replace("pass == 0", "pass = 0"),
+        src.replace("    if (pass", "    mutate(owner);\n    if (pass"),
+        src.replace("    if (pass", "    owner->child = sentinel;\n    if (pass"),
+        src.replace("        delta =", "        mutate(owner);\n        delta ="),
+        src.replace("held != 0", "pass != 0"),
+        src.replace("held != 0", "sentinel->held != 0"),
+        src.replace("held->pos[1]", "held->pos[pass]"),
+        src.replace("Node *held;", "int held;"),
+        src.replace("struct Node *child;", "int child;"),
+        src.replace("- held->pos[1]", "- other->pos[1]"),
+        format!("void f(void) {{\n/*\n{src}*/\n}}\n"),
+        "void f(void) { puts(\"held = owner->child;\\nif (held != 0) {\\ndelta = owner->pos[1] - held->pos[1];\"); }\n".to_string(),
+    ] {
+        assert!(run(&source).is_empty(), "unsafe or unrelated shape: {source}");
+    }
+}
