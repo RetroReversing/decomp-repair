@@ -5,7 +5,7 @@
     "guarded_retest_loop_as_while",
     "guarded_retest_loop_as_while_one"
   ],
-  "description": "A `do { BODY } while (T);` (or `loop: BODY if (T) goto loop;`) inside `if (T) {`, directly or in an arm of one more test on something else (`if (n > c - 1) { if (p->flags & 1) { do { p->pos -= c; n -= c; } while (n > c - 1); } else { .. } }`), written as the `while (T) { BODY }` it was. GCC 2.7.2 copies a while loop's test to its end after cse and then drops the entry test it already knows, so the copy computes `c - 1` again in the loop; the do-while's test is hoisted out of it or shared with the guard's (KMC GCC 2.7.2 -O2: 550 -> 0 on an animation frame stepper that wraps its frame).",
+  "description": "A `do { BODY } while (T);` (or `loop: BODY if (T) goto loop;`) inside `if (T) {`, directly or in an arm of one more test on something else (`if (n > c - 1) { if (p->flags & 1) { do { p->pos -= c; n -= c; } while (n > c - 1); } else { .. } }`), written as the `while (T) { BODY }` it was. GCC 2.7.2 copies a while loop's test to its end after cse and then drops the entry test it already knows, so the copy computes `c - 1` again in the loop; the do-while's test is hoisted out of it or shared with the guard's (KMC GCC 2.7.2 -O2: 550 -> 0 on an animation frame stepper that wraps its frame). Also a terminal reverse-stream loop with duplicated unsigned-pointer tests: if((u32)p<(u32)end)return; {p--;do{BODY if((u32)p--<(u32)end)break;}while(1);} becomes while((u32)p-- >= (u32)end){BODY}. The initial decrement on the failed guard affects only a nonvolatile local at function exit. Both pointer locals must be explicitly declared in the opening function scope, no outside goto or body jump/nested loop is taken, and the comparison casts and body remain. IDO 5.3 -O2 -mips1, a 91-instruction N64 world renderer: duplicated entry/latch tests scored10; one postdecrement while condition scored0. The target uses the same boolean result register at entry and the latch; this is observed code generation, not a proven allocator cause.",
   "archs": [
     "mips"
   ],
@@ -18,6 +18,78 @@
     {
       "match": "^(?P<lead>[ \\t]*)if \\((?P<t>[^;{}\\n]+)\\)(?P<open>\\s*\\{\\s*(?:if \\([^;{}]*\\)\\s*\\{\\s*(?:[^{}]*\\}\\s*else\\s*\\{\\s*)?)?)(?P<l>@IDENT@):\\s*(?P<body>[^{}]*?)if \\((?P=t)\\)\\s*(?:goto (?P=l);|\\{\\s*goto (?P=l);\\s*\\})",
       "replace": "{lead}if ({t}){open}while ({t}) { {body} }"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)if\\s*\\(\\s*\\((?P<cast>u32|unsigned int)\\)\\s*(?P<p>@IDENT@)\\s*<\\s*\\((?P=cast)\\)\\s*(?P<end>@IDENT@)\\s*\\)\\s*return\\s*;\\s*\\{\\s*(?P=p)\\s*--;\\s*do\\s*\\{(?P<body>@BODY@)if\\s*\\(\\s*\\((?P=cast)\\)\\s*(?P=p)\\s*--\\s*<\\s*\\((?P=cast)\\)\\s*(?P=end)\\s*\\)\\s*break\\s*;\\s*\\}\\s*while\\s*\\(\\s*1\\s*\\)\\s*;\\s*\\}(?P<final>\\s*\\})\\s*\\Z",
+      "where": [
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "break"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "continue"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "goto"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "return"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "do"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "while"
+          }
+        },
+        {
+          "group_lacks": {
+            "group": "body",
+            "word": "for"
+          }
+        },
+        {
+          "not_volatile": "p"
+        },
+        {
+          "not_volatile": "end"
+        },
+        {
+          "group_differs": {
+            "group": "p",
+            "from": [
+              "end"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\A\\{(?![\\s\\S]*[{}])(?=[\\s\\S]*^[ \\t]*(?:s32|u32|int|unsigned int|s16|u16|short|unsigned short|void)\\s*\\*\\s*{p}\\s*;)(?=[\\s\\S]*^[ \\t]*(?:s32|u32|int|unsigned int|s16|u16|short|unsigned short|void)\\s*\\*\\s*{end}\\s*;)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\bgoto\\b"
+          }
+        }
+      ],
+      "replace": "{lead}while (({cast}){p}-- >= ({cast}){end}) {{body}{lead}}{final}\n"
     }
   ],
   "children": {
