@@ -107,8 +107,10 @@ fn only_assigned(text: &str, name: &str) -> bool {
     true
 }
 
-/// Whether the listing shows what the halfword local leaves behind at a compare with one of `bounds`: the compared value
-/// computed twice by the same instruction, or copied to another register beside the compare. A word local makes one.
+/// Whether the listing shows what a halfword local leaves behind at a compare with one of `bounds`: the compared value
+/// computed twice by the same instruction, copied to another register beside the compare, or cut to sixteen bits just
+/// before it (`andi 0xffff`, or `sll` and `sra 16`: a short function that clamps one `u16` local keeps only that). A
+/// word local that is compared does none of these unless the C casts it.
 fn kept_twice(asm: &[char], bounds: &[i64]) -> bool {
     let listing: String = asm.iter().collect();
     let lines: Vec<Vec<String>> = listing
@@ -128,12 +130,22 @@ fn kept_twice(asm: &[char], bounds: &[i64]) -> bool {
             _ => false,
         });
         let made = (k.saturating_sub(6)..k).rev().find(|&d| lines[d].get(1) == Some(value));
-        copied || made.is_some_and(|d| {
+        copied || made.is_some_and(|d| cut_to_halfword(&lines[k.saturating_sub(6)..k], d - k.saturating_sub(6))) || made.is_some_and(|d| {
             lines[d.saturating_sub(4)..lines.len().min(d + 5)]
                 .iter()
                 .any(|w| w.len() > 2 && w[0] == lines[d][0] && w[1] != lines[d][1] && w[2..] == lines[d][2..])
         })
     })
+}
+
+/// Whether line `at` keeps only the low sixteen bits of its operand.
+fn cut_to_halfword(lines: &[Vec<String>], at: usize) -> bool {
+    match &lines[at][..] {
+        [op, _, _, mask] if op == "andi" => number(mask) == Some(0xffff),
+        [op, _, from, by] if op == "sra" && number(by) == Some(16) => lines[..at].iter().rev().find(|w| w.get(1) == Some(from))
+            .is_some_and(|w| matches!(&w[..], [m, _, _, up] if m == "sll" && number(up).is_some_and(|up| up >= 16))),
+        _ => false,
+    }
 }
 
 /// One child per narrow type: every clamped wide local retyped at once (the channels of one colour
@@ -202,6 +214,18 @@ mod tests {
         assert_eq!(made("sll $v1, $v0, 1\nslti $v0, $v1, 0x100\n"), 0);
         assert_eq!(made(""), 0);
         assert_eq!(made("sll $v1, $v0, 1\nslti $v0, $v1, 0x100\nmove $a0, $v1\n"), 2);
+    }
+
+    #[test]
+    fn a_value_cut_to_a_halfword_before_the_compare_shows_the_local() {
+        let src = cs("void f(s32 a) {\n    s32 v;\n    v = a * 2;\n    if (v > 0xFF) v = 0xFF;\n    g(v);\n}\n");
+        let made = |asm: &str| variants(&src, &['f'], &cs(asm)).len();
+        assert_eq!(made("andi $v0, $a0, 0xffff\nsltiu $v0, $v0, 0x100\n"), 2);
+        assert_eq!(made("sll $a0, $a0, 0x11\nsra $a0, $a0, 0x10\nslti $a0, $a0, 0x100\n"), 2);
+        // a shift down that was never shifted up, another mask, and a value cut after the compare
+        assert_eq!(made("sra $a0, $a1, 0x10\nslti $v0, $a0, 0x100\n"), 0);
+        assert_eq!(made("andi $v0, $a0, 0xff\nslti $v0, $v0, 0x100\n"), 0);
+        assert_eq!(made("slti $v0, $a0, 0x100\nandi $v0, $a0, 0xffff\n"), 0);
     }
 
     fn run(src: &str) -> Vec<String> {
