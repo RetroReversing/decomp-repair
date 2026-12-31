@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "pointer_copy_before_null_return",
-  "description": "Companion in exit_guard_assign_hoist for an ordinary pointer copied immediately after an unbraced null-return guard: if (!head) return; node = head; becomes node = head; if (!node) return;. Reuse the existing pointer local and retarget the guard to that copy. Require a bare object-pointer identifier source, a distinct ordinary pointer local declared at function scope before nested blocks, a statement boundary, and no volatile/atomic declarations or source directives. The moved local write is dead on the bare-return path; no call or dereference moves. One native particle emitter under IDO 7.1 -O2 -mips1 improved235 to exact0 with only this edit: target loads the saved pointer before the null test while the original tests a temporary then copies it in the branch slot. No optimizer-pass attribution is claimed. Existing exit_guard_assign_hoist requires braces and does not retarget the test.",
+  "description": "Companion in exit_guard_assign_hoist for an ordinary pointer copied immediately after an unbraced null-return guard: if (!head) return; node = head; becomes node = head; if (!node) return;. Reuse the existing pointer local and retarget the guard to that copy. Require a bare object-pointer identifier source, a distinct ordinary pointer local declared at function scope before nested blocks, a statement boundary, and no volatile/atomic declarations or source directives. The moved local write is dead on the bare-return path; no call or dereference moves. One native particle emitter under IDO 7.1 -O2 -mips1 improved235 to exact0 with only this edit: target loads the saved pointer before the null test while the original tests a temporary then copies it in the branch slot. No optimizer-pass attribution is claimed. Existing exit_guard_assign_hoist requires braces and does not retarget the test. Preserve the original assignment, guard punctuation and return separator so both an inline bare return and the existing next-line form are eligible. A second retained particle emitter improved from 1536 to 396 under the same IDO 7.1 -O2 -mips1 profile from only the compact-format edit; its later exact whole-source reconstruction is separate evidence, not attributed to this rule.",
   "families": [
     "exit_guard_assign_hoist"
   ],
@@ -18,7 +18,7 @@
       "replace": "{prefix}"
     },
     {
-      "match": "^(?P<lead>[ \\t]*)if[ \\t]*\\([ \\t]*![ \\t]*(?P<head>@IDENT@)[ \\t]*\\)[ \\t]*\\n(?P<retlead>[ \\t]+)return[ \\t]*;[ \\t]*\\n(?P=lead)(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P=head)[ \\t]*;",
+      "match": "^(?P<lead>[ \\t]*)(?P<test>if[ \\t]*\\([ \\t]*![ \\t]*)(?P<head>@IDENT@)(?P<close>[ \\t]*\\))(?P<retsep>[ \\t]*(?:\\n[ \\t]+)?)(?P<ret>return[ \\t]*;)[ \\t]*\\n(?P=lead)(?P<assign>(?P<ptr>@IDENT@)[ \\t]*=[ \\t]*(?P=head)[ \\t]*;)",
       "where": [
         {
           "group_differs": {
@@ -62,7 +62,7 @@
           }
         }
       ],
-      "replace": "{lead}{ptr} = {head};\n{lead}if (!{ptr})\n{retlead}return;"
+      "replace": "{lead}{assign}\n{lead}{test}{ptr}{close}{retsep}{ret}"
     }
   ],
   "children": {
