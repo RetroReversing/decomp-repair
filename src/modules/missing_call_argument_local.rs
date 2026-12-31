@@ -667,7 +667,14 @@ fn run(source: &[char], name: &[char], asm: &[char], header: &[char], callees: &
 }
 
 /// `variants(source, name, asm, header='', callees='')`; `None` is `ni` (Python raises).
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char], callees: &[char]) -> Option<Vec<(String, Text)>> {
+    let mut out = unguarded(source, name, asm, header, callees)?;
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    Some(out)
+}
+
+fn unguarded(source: &[char], name: &[char], asm: &[char], header: &[char], callees: &[char]) -> Option<Vec<(String, Text)>> {
     run(source, name, asm, header, callees).ok()
 }
 

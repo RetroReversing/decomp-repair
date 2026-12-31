@@ -18,7 +18,8 @@
 //! group (`(a+)+`), a rule has at most 10 sites, 4 `where` guards a site and 24 children, and a function longer than 400,000
 //! characters is left alone.
 //!
-//! No rule child takes from a call an argument the target may pass it (`modules::call_slots::keeps`, read off the listing):
+//! No rule child takes from a call an argument the target may pass it (`modules::call_slots::keeps`, read off the listing),
+//! and none gives one an argument the target never sets (`gains_fit`):
 //! such a child is one instruction closer and calls its callee wrongly. A rule whose own guard says an argument register is
 //! junk is held to it too: a value set for a call and read by nothing before it can only be an argument.
 use crate::json::{self, Json};
@@ -1247,7 +1248,8 @@ impl Rule {
         }
         // A rule may not take from a call an argument the target may pass it: such a child is one instruction closer and
         // calls its callee wrongly. Every rule is held to it, as the modules that drop arguments are (#8713).
-        out.retain(|(_, child)| call_slots::keeps(&c(source), &c(child), &c(name), &c(asm)));
+        // Nor may it give a call an argument the target never sets (`call_slots::gains_fit`).
+        out.retain(|(_, child)| call_slots::keeps(&c(source), &c(child), &c(name), &c(asm)) && call_slots::gains_fit(&c(source), &c(child), &c(name), &c(asm)));
         out
     }
 }

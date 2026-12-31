@@ -291,7 +291,14 @@ fn fold_copies(source: &[char], name: &[char], param: &str) -> Option<Text> {
     (!edits.is_empty()).then(|| edit(source, &edits))
 }
 
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let mut out = unguarded(source, name, asm);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let clean = &part.clean;
     let fname: String = name.iter().collect();

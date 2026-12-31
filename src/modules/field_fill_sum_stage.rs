@@ -301,7 +301,14 @@ fn combined(source: &[char]) -> Option<Text> {
 }
 
 /// `variants(source, name, asm, header)`: the children described in the module's comment.
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants(source: &[char], name: &[char], asm: &[char], header: &[char]) -> Vec<(Text, Text)> {
+    let mut out = unguarded(source, name, asm, header);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(source: &[char], name: &[char], asm: &[char], header: &[char]) -> Vec<(Text, Text)> {
     let mut out: Vec<(Text, Text)> = vec![];
     let mut push = |t: Option<Text>, out: &mut Vec<(Text, Text)>| {
         if let Some(t) = t {

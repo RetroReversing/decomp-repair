@@ -80,7 +80,14 @@ fn statement_start(clean: &[char], low: usize, at: usize) -> usize {
     (low..at).rev().find(|&i| matches!(clean[i], ';' | '{' | '}')).map_or(low, |i| i + 1)
 }
 
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let mut out = unguarded(source, name, asm);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
     if !target_sets_f12(asm) {
         return vec![];
     }

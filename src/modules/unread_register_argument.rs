@@ -11,7 +11,7 @@ type Text = Vec<char>;
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "unread_register_argument",
     families: &["unread_register_argument"],
-    needs: &["source", "name"],
+    needs: &["source", "name", "asm"],
     order: 193,
     lanes: &["draft", "beam", "local"],
     archs: &["mips"],
@@ -21,7 +21,14 @@ pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
 
 const FAMILY: &str = "unread_register_argument";
 
-pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text)> {
+    let mut out = unguarded(source, name);
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm));
+    out
+}
+
+fn unguarded(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
     let Some(part) = view(source, name) else { return vec![] };
     let end = part.end.min(part.clean.len());
     let head = &part.clean[..part.opening];
@@ -66,7 +73,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
 pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
-        "unread_register_argument.variants" => Some(list(&variants(&text(a[0]), &text(a[1])), |(f, t)| tuple(&[s(f), s(t)]))),
+        "unread_register_argument.variants" => Some(list(&variants(&text(a[0]), &text(a[1]), &text(a.get(2).copied().unwrap_or(""))), |(f, t)| tuple(&[s(f), s(t)]))),
         _ => None,
     }
 }
@@ -77,7 +84,7 @@ mod tests {
 
     #[test]
     fn every_call_and_the_prototype_widen() {
-        let out = variants(&cs("void g(void *, s32);\nvoid f(void) {\n    s32 n;\n\n    n = 1;\n    g(a, 2);\n    g(b, 2);\n}\n"), &cs("f"));
+        let out = variants(&cs("void g(void *, s32);\nvoid f(void) {\n    s32 n;\n\n    n = 1;\n    g(a, 2);\n    g(b, 2);\n}\n"), &cs("f"), &[]);
         assert_eq!(out[0].1.iter().collect::<String>(), "void g(void *, s32, s32);\nvoid f(void) {\n    s32 n;\n\n    n = 1;\n    g(a, 2, n);\n    g(b, 2, n);\n}\n");
     }
 }

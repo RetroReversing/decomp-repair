@@ -289,7 +289,26 @@ fn lstrip_len(t: &[char]) -> usize {
 
 /// `variants(source, name, *, asm, arch, header, callees, require_evidence, selected_call, selected_slot, resolve, indirect)`.
 #[allow(clippy::too_many_arguments)]
+/// `unguarded`, without the children that pass a call an argument the target never sets (`call_slots::gains_fit`).
 pub fn variants(
+    source: &[char],
+    name: &[char],
+    asm: Option<&[char]>,
+    arch: Option<&[char]>,
+    header: &[char],
+    callees: &[char],
+    require_evidence: bool,
+    selected_call: Option<&[char]>,
+    selected_slot: usize,
+    resolve: Option<&dyn Fn(&[char]) -> Option<i128>>,
+    indirect: Indirect,
+) -> R<Vec<(String, Text)>> {
+    let mut out = unguarded(source, name, asm, arch, header, callees, require_evidence, selected_call, selected_slot, resolve, indirect)?;
+    out.retain(|(_, child)| super::call_slots::gains_fit(source, child, name, asm.unwrap_or(&[])));
+    Ok(out)
+}
+
+fn unguarded(
     source: &[char],
     name: &[char],
     asm: Option<&[char]>,
