@@ -1,0 +1,116 @@
+{
+  "schema": 1,
+  "id": "indexed_return_base_order_existing_result",
+  "description": "Couple two source-shape changes at an adjacent member-pointer load, aligned integer row-width calculation and indexed unsigned-halfword return: compute the independent width before loading the pointer, then assign the indexed value to an existing spare signed-word local and return that local. The spare_local engine guard selects an already declared and previously assigned local that is dead at this site; no local or padding is invented. Restricted to plain declared pointer/index types, a generic power-of-two alignment expression and side-effect-free member/index syntax; visible volatility and source object-like macro definitions are rejected. One IDO5.3 -O2 -mips1 N64 light-sampling routine: baseline10, each edit alone25, both0. Existing simple return/order families did not emit this joint candidate. This proposes C for exact judging, not a general refactoring guarantee about unknown header macros or effective qualifiers; apply only after a judge accepts the generated child.",
+  "families": [
+    "indexed_return_base_order_existing_result"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<load_line>^(?P<lead>[ \\t]*)(?P<pointer>@IDENT@)[ \\t]*=[ \\t]*(?P<owner>@IDENT@)(?P<access>->)(?P<sample>@IDENT@);)[ \\t]*\\n(?P<width_line>[ \\t]*(?P<width>@IDENT@)[ \\t]*=[ \\t]*(?P<calc>\\(\\s*\\(\\s*(?P=owner)(?P=access)(?P<extent>@IDENT@)\\[(?P<axis>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\]\\s*>>\\s*(?P<shift>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*\\+\\s*(?P<bias>(?:0[xX][0-9A-Fa-f]+|[0-9]+))\\s*\\)\\s*&\\s*~\\s*(?P<mask>(?:0[xX][0-9A-Fa-f]+|[0-9]+)));)[ \\t]*\\n[ \\t]*return[ \\t]+(?P<value>(?P=pointer)\\[(?P<row>@IDENT@)\\s*\\*\\s*(?P=width)\\s*\\+\\s*(?P<column>@IDENT@)\\]);",
+      "spare_local": {
+        "as": "result",
+        "type": "(?:s32|int)"
+      },
+      "where": [
+        {
+          "declared_as": {
+            "group": "pointer",
+            "type": "(?:u16|unsigned short) \\*"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "width",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "row",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "column",
+            "type": "(?:s32|int)"
+          }
+        },
+        {
+          "declared_as": {
+            "group": "owner",
+            "type": "(?:struct )?\\w+ \\*"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "owner",
+            "member": "sample",
+            "type": "(?:u16|unsigned short) \\*"
+          }
+        },
+        {
+          "not_volatile": "owner"
+        },
+        {
+          "group_differs": {
+            "group": "pointer",
+            "from": [
+              "owner",
+              "width",
+              "row",
+              "column"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "width",
+            "from": [
+              "owner",
+              "row",
+              "column"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\b{result}\\s*=(?!=)"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*#|\\b(?:volatile|asm|__asm|__asm__)\\b"
+          }
+        },
+        {
+          "number_holds": "shift < 16 && mask == bias - 1 && width(mask) < 16"
+        }
+      ],
+      "replace": "{width_line}\n{load_line}\n{lead}{result} = {value}; return {result};",
+      "required": true
+    },
+    {
+      "in": "return_type",
+      "match": "^[ \\t]*(?P<return_kind>s32|int)[ \\t]*\\Z",
+      "replace": "{return_kind} ",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<context>\\A(?![\\s\\S]*\\bvolatile\\b)(?![\\s\\S]*^[ \\t]*#[ \\t]*define[ \\t]+@IDENT@(?!\\w|\\()(?:[ \\t]+|$))[\\s\\S]+\\Z)",
+      "replace": "{context}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "indexed_return_base_order_existing_result"
+  }
+}
