@@ -1156,6 +1156,42 @@ fn effects_of(stmts: &[&Stmt]) -> (usize, usize) {
     (stores, calls)
 }
 
+/// The width of every store through something, sorted; `None` when one cannot be told.
+fn stored_widths(function: &Function, stmts: &[&Stmt]) -> Option<Vec<i64>> {
+    let mut out = Vec::new();
+    let mut known = true;
+    let of = |e: &Ex| -> Option<i64> {
+        match e {
+            Ex::Call(f, args) if f == "M2C_FIELD" && args.len() == 3 => match &args[1] {
+                Ex::Type(t) => pointee_of(t).and_then(size_of),
+                _ => None,
+            },
+            Ex::Un(o, a) if o == "*" => match a.as_ref() {
+                Ex::Cast(t, _) => pointee_of(t).and_then(size_of),
+                Ex::Id(v) => function.types.get(v).and_then(|t| pointee_of(t)).and_then(size_of),
+                _ => None,
+            },
+            _ => None,
+        }
+    };
+    each(stmts, &mut |s| {
+        if let Some(e) = expressions(s) {
+            visit(e, &mut |x| {
+                if let Ex::Assign(_, l, _) = x {
+                    if !matches!(l.as_ref(), Ex::Id(_)) {
+                        match of(l) {
+                            Some(w) => out.push(w),
+                            None => known = false,
+                        }
+                    }
+                }
+            });
+        }
+    });
+    out.sort_unstable();
+    known.then_some(out)
+}
+
 /// How far, in bytes, the statements move each variable from where it stood. `literal`: a `+=` on a typed pointer
 /// counts bytes, which is what m2c often writes (`s32 *p; p += 4;` for a step of one word).
 fn advance(function: &Function, stmts: &[&Stmt], literal: bool) -> BTreeMap<String, i64> {
@@ -1445,6 +1481,14 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
     // The same work four times over, and each pointer of the remainder loop (by this name or the unrolled loop's own)
     // moved four times as far.
     let (stores, calls) = effects_of(&unit);
+    let widths = |stmts: &[&Stmt]| stored_widths(function, stmts);
+    if widths(&unit).zip(widths(&four)).is_some_and(|(one, many)| {
+        let mut fourfold: Vec<i64> = one.iter().flat_map(|w| [*w; 4]).collect();
+        fourfold.sort_unstable();
+        fourfold != many
+    }) {
+        return None;
+    }
     if effects_of(&four) != (stores * 4, calls * 4) {
         return None;
     }
@@ -1920,7 +1964,8 @@ fn walking(
             new.push_str(&format!("\n{outer}"));
         }
         let names = Names { index: counter.to_string(), pointers: BTreeMap::new() };
-        new.push_str(&format!("for ({counter} = 0; {counter} < {}; {counter}++) {{\n", print(&found.count, &names)));
+        let count = wrap(&found.count, 8, &names);
+        new.push_str(&format!("for ({counter} = 0; {counter} < {count}; {counter}++) {{\n"));
         let mut stepped = false;
         let mut whole = true;
         for s in body {
@@ -2123,7 +2168,9 @@ fn drop_dead(body: &str, locals: &BTreeSet<String>, params: &BTreeSet<String>) -
             }
             for &k in &heads {
                 let test = format!("< {name};");
-                lines[k] = lines[k].replace(&test, &format!("< {value};"));
+                let loose = ['&', '|', '^', '?', '<', '>', '=', ','].iter().any(|c| value.contains(*c));
+                let put = if loose { format!("< ({value});") } else { format!("< {value};") };
+                lines[k] = lines[k].replace(&test, &put);
             }
             if heads.iter().any(|&k| words(&lines[k]).contains(&name.as_str())) {
                 continue;
@@ -2451,7 +2498,7 @@ fn rewrite(
             let kept: String = source[opening + s.start..opening + s.end].iter().collect();
             new.push_str(&format!("{kept}\n{inner}"));
         }
-        let count = print(&found.count, &names);
+        let count = wrap(&found.count, 8, &names);
         new.push_str(&format!("for ({index} = 0; {index} < {count}; {index}++) {{\n"));
         write_effects(&effects, &names, &format!("{inner}    "), &mut new);
         new.push_str(&format!("{inner}}}"));
@@ -2777,6 +2824,32 @@ block_5:
         for child in run(&src, "f") {
             assert!(!child.contains("= (u8 *) to;\n    s32"), "{child}");
         }
+    }
+
+    #[test]
+    fn a_count_with_a_mask_keeps_its_parentheses() {
+        let src = COPY
+            .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    s32 temp_t6;\n")
+            .replace("var_v0 = 0;\n", "var_v0 = 0;\n    temp_t6 = count & 0xFF;\n")
+            .replace("if (count > 0) {", "if (temp_t6 > 0) {")
+            .replace("count & 3", "temp_t6 & 3")
+            .replace("var_v0 != count", "var_v0 != temp_t6");
+        for child in run(&src, "f") {
+            assert!(!child.contains("< count & 0xFF"), "{child}");
+        }
+        assert!(!run(&src, "f").is_empty(), "{src}");
+        // the mask is the count the comma form sets
+        let comma = COPY.replace("if (count > 0) {\n        temp_t0 = count & 3;", "if ((count = count & 0xFF, temp_t0 = count & 3, count > 0)) {");
+        for child in run(&comma, "f") {
+            assert!(child.contains("< (count & 0xFF);"), "{child}");
+        }
+        assert!(!run(&comma, "f").is_empty(), "{comma}");
+    }
+
+    #[test]
+    fn four_stores_of_another_width_are_not_the_same_loop() {
+        let src = COPY.replace("M2C_FIELD(var_a0, u8 *, 0) =", "M2C_FIELD(var_a0, s32 *, 0) =");
+        assert!(run(&src, "f").is_empty(), "{}", child(&src));
     }
 
     #[test]
