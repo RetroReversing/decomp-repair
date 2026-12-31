@@ -4159,13 +4159,13 @@ fn a_nearest_match_is_stale_once_a_value_it_read_is_set_again() {
 /// The shipped rules this budget and these guards came with: each still offers its own shape, and declines where named.
 #[test]
 fn rules_that_scanned_long_or_read_volatile_twice() {
-    let silent = "beqz $t0, .L1\naddiu $a0, $zero, 1\njal g\nnop\n";
+    let silent = "jal h\nnop\nbeqz $t0, .L1\nnop\njal g\nnop\n";
     let call = "void f(s32 a) {\n    g(a);\n}\n";
     assert!(applied("call_no_argument_registers_set", call, silent)[0].1.contains("g();"));
-    assert!(applied("call_no_argument_registers_set", call, "beqz $t0, .L1\nnop\nmove $a0, $s0\njal g\nnop\n").is_empty());
-    let head = "j .L3\nnop\n.L2:\njal g\nnop\n";
+    assert!(applied("call_no_argument_registers_set", call, "jal h\nnop\nbeqz $t0, .L1\nnop\nmove $a0, $s0\njal g\nnop\n").is_empty());
+    let head = "jal h\nnop\nbeqz $t1, .L2\nnop\nj .L3\nnop\n.L2:\njal g\nnop\n";
     assert!(!applied("call_no_argument_registers_set", call, head).is_empty());
-    assert!(applied("call_no_argument_registers_set", call, &format!("beqz $t1, .L2\nmove $a0, $s0\n{head}")).is_empty());
+    assert!(applied("call_no_argument_registers_set", call, &head.replace(".L2\nnop", ".L2\nmove $a0, $s0")).is_empty());
 
     let ring = "void f(s32 c) {\n    s32 r;\n\n    buf[r] = c;\n    r = (r + 1) & 0xFFF;\n}\n";
     assert!(applied("postinc_store_mask_line_join", ring, "andi $t0, $t0, 0xFFF\n")[0].1.contains("buf[r++] = c; r &= 0xFFF;"));
@@ -4175,6 +4175,22 @@ fn rules_that_scanned_long_or_read_volatile_twice() {
     let got = applied("thumb_guard_condition_fences", two, "");
     assert!(!got.is_empty() && got.iter().all(|child| child.1.matches("guard_skip:").count() == 1), "{got:?}");
     assert!(applied("thumb_guard_condition_fences", &got[0].1, "").is_empty());
+}
+
+/// The listing's $a0 is set for this call (a delay slot), or may still hold the caller's own parameter: a rule that takes
+/// the argument away would write a call that passes less than the target may, however its own guard reads the listing.
+#[test]
+fn no_rule_takes_from_a_call_an_argument_the_target_may_pass() {
+    let call = "void f(s32 a) {\n    g(a);\n}\n";
+    let child = |asm: &str| applied("call_no_argument_registers_set", call, asm);
+    assert!(child("beqz $t0, .L1\naddiu $a0, $zero, 1\njal g\nnop\n").is_empty());
+    assert!(child("beqz $t0, .L1\nnop\njal g\nnop\n").is_empty());
+    let drop = r#"{"schema": 1, "id": "drop_second", "families": ["drop_second"],
+      "sites": [{"match": "g\\(1, 2\\);", "replace": "g(1);"}], "children": {"all": "drop_second"}}"#;
+    let rule = rf::parse_rule(drop, "drop_second.json").unwrap();
+    let two = "void f(void) {\n    g(1, 2);\n}\n";
+    assert!(rule.apply(two, "f", "jal h\nnop\naddiu $a1, $zero, 2\njal g\naddiu $a0, $zero, 1\n", "").is_empty());
+    assert_eq!(rule.apply(two, "f", "jal h\nnop\njal g\naddiu $a0, $zero, 1\n", "").len(), 1);
 }
 
 /// Correct rewrites #8647 to #8656 had narrowed away: a local index, a count stepped from its own element, a count of a

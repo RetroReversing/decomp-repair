@@ -416,6 +416,13 @@ fn same_function(listed: &str, written: &str) -> bool {
     listed == written || listed.strip_prefix(written).is_some_and(|r| r.starts_with('_')) || written.strip_prefix(listed).is_some_and(|r| r.starts_with('_'))
 }
 
+/// How many words each call passes, in ascending order.
+fn sorted(calls: &[Vec<String>]) -> Vec<usize> {
+    let mut lengths: Vec<usize> = calls.iter().map(Vec::len).collect();
+    lengths.sort_unstable();
+    lengths
+}
+
 /// Whether `child` passes every function it calls at least what the target may pass it, wherever it passes fewer than
 /// `source` did. A call `child` no longer makes is not this check's.
 /// A listing with no `$` register is another processor's: not this check's.
@@ -428,6 +435,10 @@ pub fn keeps(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bo
         .iter()
         .filter_map(|(callee, was)| {
             let now = after.get(callee)?;
+            // (calls a child only puts in another order pass what they passed)
+            if sorted(was) == sorted(now) {
+                return None;
+            }
             let dropped = if was.len() == now.len() {
                 was.iter().zip(now).filter(|(w, n)| n.len() < w.len()).map(|(_, n)| n.len()).min()
             } else {
@@ -451,7 +462,9 @@ pub fn keeps(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bo
         }
         // (a name the listing does not call may be a pointer the source calls: then every call through a register)
         let mut theirs: Vec<&State> = sites.iter().filter(|(c, _)| same_function(c, callee)).map(|(_, s)| s).collect();
-        if theirs.is_empty() && (indirect || !re(&format!(r"(?m)^[\w \t*]+\b{e}\s*\(")).search(&cs(&clean), 0).is_some()) {
+        // (a pointer's own call starts a line as a prototype does, so its declaration is asked for too)
+        let pointed = re(&format!(r"\(\s*\*\s*{e}\s*\)\s*\(")).search(&cs(&clean), 0).is_some();
+        if theirs.is_empty() && (indirect || pointed || !re(&format!(r"(?m)^[\w \t*]+\b{e}\s*\(")).search(&cs(&clean), 0).is_some()) {
             theirs = sites.iter().filter(|(c, _)| c == INDIRECT).map(|(_, s)| s).collect();
         }
         let hands: [bool; 4] = std::array::from_fn(|k| {
@@ -585,6 +598,21 @@ mod tests {
         assert!(kept(THREE, TWO, "bl other\n nop\n")); // (another processor's listing)
         let source = "s32 g(s32, ...);\nvoid f(void) {\n    g(1, 2);\n}\n";
         assert!(!kept(source, &source.replace("g(1, 2)", "g(1)"), "jal g\n addiu $a0, $zero, 1\n"));
+    }
+
+    #[test]
+    fn a_pointer_called_by_its_name_is_read_off_the_calls_through_a_register() {
+        let source = "extern s32 (*D_hook)(s32);\nvoid f(void) {\n    D_hook((s32) D_hook);\n}\n";
+        let child = "extern void (*D_hook)(void);\nvoid f(void) {\n    D_hook();\n}\n";
+        assert!(kept(source, child, "lw $v0, %lo(D_hook)($v0)\n jalr $v0\n nop\n"));
+        assert!(!kept(source, child, "lw $v0, %lo(D_hook)($v0)\n jalr $v0\n addiu $a0, $zero, 1\n"));
+    }
+
+    #[test]
+    fn calls_put_in_another_order_drop_nothing() {
+        let source = "void f(s32 a) {\n    if (a) {\n        g(0, 0);\n    }\n    g();\n}\n";
+        let child = "void f(s32 a) {\n    if (!a) {\n        g();\n    } else {\n        g(0, 0);\n    }\n}\n";
+        assert!(kept(source, child, "addiu $a1, $zero, 0\n jal g\n addiu $a0, $zero, 0\n"));
     }
 
     #[test]
