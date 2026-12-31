@@ -1,18 +1,20 @@
-//! Rust-only repair: m2c's drafts of IDO's four-times unrolled counted loops (a `count & 3` remainder loop, plain or
-//! rotated, then a four-copy loop behind a `goto`) rolled back into one `for` per loop.
+//! Rust-only repair: m2c's drafts of IDO's four-times unrolled counted loops (a `count & 3` remainder loop, then a
+//! four-copy loop behind a `goto`) rolled back into one `for` per loop.
 //!
 //! IDO -O2 unrolls a counted loop with a small body into `n & 3` single steps and then four copies a round. m2c writes
 //! both, the four-copy body with dozens of temporaries, and recompiling that unrolls a second time. The loop the source
-//! had is one pass of the remainder: its set-up statements and then its body (or, for a rotated loop, the statements
-//! before and after the `do`), with every temporary put back into the statement that uses it, the walking pointers
-//! turned into subscripts by the counter, and the outputs (variables read elsewhere) kept as assignments. A further
-//! child keeps the walking pointers: the remainder loop's own body in the `for`, nothing substituted. Both pair layouts
-//! m2c writes are read: an if/else, and a `return;` after the `goto` with the four-copy loop ending the function; the
-//! label may sit ahead of the four-copy `do` or first inside it. A pair is left alone unless a `N > 0` test dominates
-//! it, the counter starts at 0, the remainder is `N & 3`, the four-copy loop counts by 4 to the same N and moves each
-//! pointer four times as far and stores four times as often. Seen in an
-//! N64 flight game's texture scaler (seven such loops, IDO 7.1 -O2, 155612 to 72940 and lower) and a hull walk (a
-//! search with an `if` in each copy, and a pointer copy).
+//! had is one pass of the remainder. Two readings are offered. Indexed: every temporary put back into the statement
+//! that uses it, the walking pointers turned into subscripts by the counter, and the variables read elsewhere kept as
+//! assignments. Walking: the remainder loop's own body in the `for`, nothing substituted. Both pair layouts m2c writes
+//! are read: an if/else, and a `return;` after the `goto` with the four-copy loop ending the function; the label may
+//! sit ahead of the four-copy `do` or first inside it.
+//!
+//! A pair is left alone unless a `N > 0` test dominates it, the counter starts at 0, the remainder is `N & 3`, the
+//! four-copy loop stops at the same N (by the counter, or by a pointer that reaches element N), and it moves each
+//! pointer four times as far, stores four times as often and calls four times as often as the remainder loop.
+//!
+//! Seen in an N64 flight game's texture scaler (seven such loops, IDO 7.1 -O2, 155612 to 72940 and lower) and a hull
+//! walk (a search with an `if` in each copy, and a pointer copy).
 //!
 //! Rule capability considered: a rule is a regex over one site. This needs a statement tree, the temporaries' values
 //! followed through the statements (including a float conversion fixed up by an `if`), the walking pointers' strides
@@ -1023,9 +1025,9 @@ struct Loop<'a> {
     end: usize,
     keep: Vec<&'a Stmt>,
     guard: Option<Ex>,
-    /// A plain remainder loop's set-up and body; a rotated one has no body to keep as it stands.
+    /// The remainder loop's set-up and body.
     setup: Vec<&'a Stmt>,
-    body: Option<&'a [Stmt]>,
+    body: &'a [Stmt],
     /// The four-copy loop and what is set ahead of it.
     four: Vec<&'a Stmt>,
     four_setup: Vec<&'a Stmt>,
@@ -1330,40 +1332,25 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
     if !four_setup.iter().all(quiet) || !straight(&four) {
         return None;
     }
+    // The set-up, then the remainder `do` itself; nothing but the exit test follows it.
     let body = &then[..then.len() - 1];
-    let mut found = None;
-    for (k, st) in body.iter().enumerate() {
-        match &st.kind {
-            Kind::Do(inner, c) => found = Some((k, inner, c, false)),
-            Kind::If(_, only, None) => {
-                if let [Stmt { kind: Kind::Do(inner, c), .. }] = only.as_slice() {
-                    found = Some((k, inner, c, true));
-                }
-            }
-            _ => {}
-        }
-    }
-    let (k, inner, again, rotated) = found?;
+    let (last_do, before_do) = body.split_last()?;
+    let Kind::Do(inner, again) = &last_do.kind else {
+        return None;
+    };
     let Ex::Bin(op, x, y) = again else {
         return None;
     };
     if op != "!=" {
         return None;
     }
-    let mut round: Vec<&Stmt> = body[..k].iter().collect();
-    let setup;
-    if rotated {
-        round.extend(body[k + 1..].iter());
-        setup = Vec::new();
-    } else {
-        setup = round.clone();
-        round.extend(inner.iter());
-        // Nothing but the exit test follows a plain remainder loop.
-        if k + 1 != body.len() || !setup.iter().all(quiet) {
-            return None;
-        }
+    let setup: Vec<&Stmt> = before_do.iter().collect();
+    if !setup.iter().all(quiet) {
+        return None;
     }
-    let unit: Vec<&Stmt> = if rotated { round.clone() } else { inner.iter().collect() };
+    let mut round = setup.clone();
+    round.extend(inner.iter());
+    let unit: Vec<&Stmt> = inner.iter().collect();
     if !straight(&unit) {
         return None;
     }
@@ -1404,7 +1391,7 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
         Ex::Bin(op, a, b) if op == "!=" && number(b) == Some(0) => a,
         other => other,
     };
-    if !rotated && plain(chosen) != plain(r) {
+    if plain(chosen) != plain(r) {
         return None;
     }
     let Ex::Bin(ne, p, q) = more else {
@@ -1465,7 +1452,7 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
         keep: Vec::new(),
         guard: None,
         setup,
-        body: (!rotated).then_some(inner.as_slice()),
+        body: inner,
         four,
         four_setup,
         bound,
@@ -1795,7 +1782,7 @@ fn find_loops<'a>(function: &'a Function, path: &mut Vec<Frame<'a>>, stmts: &'a 
         path.push(Frame { block: stmts, at: k, parent });
         if let Some(mut found) = remainder_loop(function, stmts, k, tail) {
             if counted(function, path, &found)
-                && (found.body.is_none() || remainder_of(path, &found))
+                && remainder_of(path, &found)
                 && ends_at_count(function, path, &found)
             {
                 let took_all = found.end != s.end;
@@ -1858,9 +1845,7 @@ fn walking(
 ) -> Option<Vec<char>> {
     let mut edits = Vec::new();
     for found in found {
-        let Some(body) = found.body else {
-            continue;
-        };
+        let body = found.body;
         let counter = found.counter.as_str();
         let inner: Vec<&Stmt> = body.iter().collect();
         let read = function.read_outside(found.start, found.end);
@@ -2311,7 +2296,16 @@ fn rewrite(
             .filter(|(at, v)| (*at < from || *at >= to) && *v != found.counter && !found.steps.contains_key(v))
             .map(|(_, v)| v.clone())
             .collect();
-        outputs.extend(carried(&found.round).into_iter().filter(|v| *v != found.counter && !found.steps.contains_key(v)));
+        // What the body reads before it writes goes from round to round; set once ahead of the loop, it cannot be
+        // put back into the body.
+        let unit: Vec<&Stmt> = found.body.iter().collect();
+        let mut passed = carried(&unit);
+        passed.retain(|v| *v != found.counter && !found.steps.contains_key(v));
+        let ahead = assigned(&found.setup);
+        if passed.iter().any(|v| ahead.contains(v)) {
+            continue;
+        }
+        outputs.extend(passed);
         let mut eval = Eval {
             function,
             values: HashMap::new(),
@@ -2688,6 +2682,18 @@ block_5:
         let first = run(&src, "f").remove(0);
         assert!(first.contains("for (var_v0 = 0; var_v0 < count; var_v0++) {"), "{first}");
         assert!(first.contains("((u8 *) var_a0)[var_v0] = ((u8 *) var_a1)[var_v0];") && !first.contains("s32 i;"), "{first}");
+    }
+
+    #[test]
+    fn a_value_set_before_the_loop_and_changed_in_it_is_not_put_back_into_the_body() {
+        // A shifting word: set up once, shifted at the end of each round.
+        let src = COPY
+            .replace("    u8 temp_t1;\n", "    u8 temp_t1;\n    u32 var_t6;\n")
+            .replace("        if (temp_t0 != 0) {\n", "        if (temp_t0 != 0) {\n            var_t6 = 5;\n")
+            .replace("                M2C_FIELD(var_a0, u8 *, -1) = temp_t1;\n", "                M2C_FIELD(var_a0, u8 *, -1) = var_t6;\n                var_t6 = var_t6 >> 1;\n");
+        let children = run(&src, "f");
+        assert_eq!(children.len(), 1, "{src}\n{children:?}");
+        assert!(children[0].contains("var_t6 = 5;\n") && children[0].contains("var_t6 = var_t6 >> 1;"), "{}", children[0]);
     }
 
     #[test]
