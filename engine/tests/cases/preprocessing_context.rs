@@ -35,6 +35,11 @@ fn source_and_header_macro_uses_are_refused() {
         assert_eq!(children(&format!("{definition}{source}"), Some(""), Some("")), 0, "source: {definition}");
         assert_eq!(children(&source, Some(definition), Some("")), 0, "header: {definition}");
     }
+    // A header declaration can carry a macro effect into a source typedef use. The guard
+    // refuses macro invocations in header C tokens too; it still is not a resolved-type proof.
+    for header in ["#define V volatile\ntypedef V float f32;\n", "#define TYPE float\ntypedef TYPE f32;\n", "#define N 4\nstruct R { char data[N]; };\n", "#define ATTR __attribute__((cleanup(clean)))\nextern int v ATTR;\n"] {
+        assert_eq!(children(SOURCE, Some(header), Some("")), 0, "header alias: {header}");
+    }
     assert_eq!(children(SOURCE, Some("#define NULL 0\n#define TRUE 1\n#define FALSE 0\n#define ARRAY_COUNT(a) (sizeof(a)/sizeof((a)[0]))\n"), Some("")), 1);
 }
 

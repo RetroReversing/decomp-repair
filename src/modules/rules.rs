@@ -3487,8 +3487,8 @@ fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
     opening + 1
 }
 
-/// Conservative preprocessing boundary for textual rewrites. It proves no macro expansion is involved,
-/// not C type/alias/namespace equivalence. Callers must supply the complete header and compiler options.
+/// Conservative preprocessing boundary for textual rewrites: no macro invocations in non-directive
+/// source/header tokens, not C type/alias/namespace equivalence. Callers supply complete preprocessing facts.
 /// Unknown options and includes refuse: this pure library neither runs a preprocessor nor opens includes.
 /// Source is the shared index's primary key; every other fact affecting this answer is in the secondary key.
 pub fn macro_free_context(source: &[char], name: &[char], header: Option<&[char]>, flags: Option<&str>, preprocessing: Option<&str>) -> bool {
@@ -3525,7 +3525,7 @@ pub fn macro_free_context(source: &[char], name: &[char], header: Option<&[char]
         }
         let mut macros = std::collections::BTreeSet::new();
         let mut executable = String::new();
-        for (is_source, text) in [(true, source), (false, header), (false, predefines.as_slice())] {
+        for text in [source, header, predefines.as_slice()] {
             let raw: String = text.iter().collect();
             if raw.contains("\\\n") || raw.contains("\\\r\n") || raw.contains("??") { return false }
             let clean = blank(text);
@@ -3542,7 +3542,7 @@ pub fn macro_free_context(source: &[char], name: &[char], header: Option<&[char]
                         _ => return false,
                     }
                     if &directive[..end] == "define" && macros_of(&cs(line)).len() != 1 { return false }
-                } else if is_source {
+                } else {
                     if line.contains('#') { return false }
                     executable.push_str(line);
                     executable.push('\n');
