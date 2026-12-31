@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "while_test_at_top",
-  "description": "A `while (C) { .. }` written `while (1) { if (!(C)) break; { .. } }`. GCC 2.7/2.8 rolls the exit test of a `while` to the loop's bottom (stmt.c expand_end_loop) and copies it in front; with the body in a block of its own the scan for the test stops at the block's note and the loop keeps its test at the top and a `j` back. for_loop_test_at_top does this for counted `for` loops; this is the plain `while` around them, whose nested loops hide the shape. Taken only when the target jumps back with `j`. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 6387 -> 1987 as the outer loop, after for_loop_test_at_top on the two inside it.",
+  "description": "A `while (C) { .. }` written `while (1) { if (!(C)) break; { .. } }`. GCC 2.7/2.8 rolls the exit test of a `while` to the loop's bottom (stmt.c expand_end_loop) and copies it in front; with the body in a block of its own the scan for the test stops at the block's note and the loop keeps its test at the top and a `j` back. for_loop_test_at_top does this for counted `for` loops; this is the plain `while` around them, whose nested loops hide the shape. Taken only when the target jumps back with `j`. Case: a 259-instruction N64 pad-queue player (SN GCC 2.8.1 -G0 -mips3 -O2 -mfp32): 6387 -> 1987 as the outer loop, after for_loop_test_at_top on the two inside it. Also offers a direct-call assignment test, `while ((p = next(p, k)) != 0) { .. }`, as `for (;;) { p = next(p, k); if (!p) break; .. }` when the target has a call-result zero exit and an unconditional backedge carrying a saved cursor. The existing scoped-body form still requires j. The new form takes flat direct-call arguments and no nested parenthesized argument expressions. It preserves the test call once per attempted iteration, including continue. Case: an 86-instruction N64 intermission handler (IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul), the same complete typed source 1615 -> 0 with only this loop-control group changed. IDO 7.1 has the same failing 1615 source; the exact head-loop profile was 5.3 only. This is measured source-effect evidence, not an identified IDO pass mechanism.",
   "families": [
     "while_test_at_top",
     "while_test_at_top_one"
@@ -13,14 +13,32 @@
   "gate": [
     {
       "asm_has": [
-        "j"
+        "j",
+        "b"
       ]
     }
   ],
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)while (?P<cond>\\((?![ \\t]*(?:1|TRUE)[ \\t]*\\))[^;{}\\n]+\\))[ \\t]*\\{(?P<body>@BODY@)\\}",
-      "replace": "{lead}while (1) {\n{lead}    if (!{cond}) break;\n{lead}    {{body}}\n{lead}}"
+      "replace": "{lead}while (1) {\n{lead}    if (!{cond}) break;\n{lead}    {{body}}\n{lead}}",
+      "where": [
+        {
+          "asm_matches": "^j \\S+"
+        }
+      ]
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)while\\s*\\(\\s*\\(\\s*(?P<cursor>@IDENT@)\\s*=\\s*(?P<call>@IDENT@\\([^(){};\\n]*\\))\\s*\\)\\s*!=\\s*(?:0|NULL)\\s*\\)\\s*\\{",
+      "replace": "{lead}for (;;) {\n{lead}    {cursor} = {call};\n{lead}    if (!{cursor}) break;",
+      "where": [
+        {
+          "asm_matches": "^jal \\S+\\n[^\\n]+\\nbeqz \\$v0, \\S+"
+        },
+        {
+          "asm_matches": "^b \\S+\\n(?:move|or|addu) \\$a0, \\$s[0-7]"
+        }
+      ]
     }
   ],
   "children": {
