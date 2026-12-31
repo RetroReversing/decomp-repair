@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "two_byte_length_own_local",
+  "description": "A two-byte big-endian length read through a cursor into the variable that held its first byte, `n = ((n & 0x7F) << 8) | *p++;` (or the same in three statements), built in a local of its own: `len = (n & 0x7F) << 8; len |= *p++; n = len;`. IDO evaluates the load before the shift in the single expression; with the high byte in its own variable the shift comes first and the registers settle as in the target. Case: a sequence-player function of libmus (IDO 7.1 -O2 -mips2): 4 differing words -> 0, after a grid of 1,456 single-expression spellings left 4.",
+  "families": [
+    "two_byte_length_own_local"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 120,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<n>@IDENT@)[ \\t]*(?:=[ \\t]*\\([ \\t]*\\([ \\t]*(?P=n)[ \\t]*&[ \\t]*(?P<m1>0x7[Ff])[ \\t]*\\)[ \\t]*<<[ \\t]*8[ \\t]*\\)[ \\t]*\\|[ \\t]*|&=[ \\t]*0x7[Ff][ \\t]*;\\s*(?P=n)[ \\t]*<<=[ \\t]*8[ \\t]*;\\s*(?P=n)[ \\t]*\\|=[ \\t]*)\\*[ \\t]*(?P<p>@IDENT@)\\+\\+[ \\t]*;",
+      "where": [
+        {
+          "declared_as": {
+            "group": "n",
+            "type": "(?P<ty>s32|u32|int|unsigned int)"
+          }
+        },
+        {
+          "asm_matches": "^andi (?P<a>\\$\\w+), \\$\\w+, 0x7F\\nlbu [^\\n]*\\nsll \\$\\w+, (?P=a), (?:8|0x8)$"
+        }
+      ],
+      "declare": "{type_of:ty} __len_{n};",
+      "replace": "{ind}__len_{n} = ({n} & 0x7F) << 8;\n{ind}__len_{n} |= *{p}++;\n{ind}{n} = __len_{n};"
+    }
+  ],
+  "children": {
+    "all": "two_byte_length_own_local"
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "schema": 1,
+  "id": "struct_zero_store_then_copy_identical_guard",
+  "description": "A zero stored in a member of a global record and then one global copied to another, `S.a = 0; X = Y;`, with the copy written in both arms of a test on another member of the record: `S.a = 0; if (S.b) { X = Y; } else { X = Y; }`. The same program, and no code of its own. KMC GCC 2.7.2 -O1: cse shares the record's address between the store and the test's load, so the address stays in a register (`la $v0; sw $zero, 0($v0)`) instead of being folded into the store; the label after the test ends cse's block, so later stores to the record are unaffected; the last jump pass merges the equal arms and deletes the test with its load. Which member the source tested leaves no trace. Case: a 1,527-word N64 menu function (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O1), whose rows were all shifts from this one place: exact.",
+  "families": [
+    "struct_zero_store_then_copy_identical_guard"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "match": "^(?P<ind>[ \\t]*)(?P<s>@IDENT@)\\.(?P<a>\\w+)[ \\t]*=[ \\t]*0[ \\t]*;\\s*(?P<x>@IDENT@)[ \\t]*=[ \\t]*(?P<y>@IDENT@)[ \\t]*;(?=[\\s\\S]*?\\b(?P=s)\\.(?P<b>(?!(?P=a)\\b)\\w+)\\b(?![ \\t]*[\\[.(]))",
+      "where": [
+        {
+          "asm_matches": "^lui (?P<r>\\$\\w+), %hi\\((?P<g>\\w+)\\)\\naddiu (?P=r), (?P=r), %lo\\((?P=g)\\)\\nsw \\$zero, (?:0x)?0\\((?P=r)\\)\\nlui (?P<q>\\$\\w+), %hi\\({y}\\)"
+        }
+      ],
+      "replace": "{ind}{s}.{a} = 0;\n{ind}if ({s}.{b}) {\n{ind}    {x} = {y};\n{ind}} else {\n{ind}    {x} = {y};\n{ind}}"
+    }
+  ],
+  "children": {
+    "all": "struct_zero_store_then_copy_identical_guard"
+  }
+}
