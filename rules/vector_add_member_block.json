@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "id": "vector_add_member_block",
+  "description": "Three adjacent in-place float-vector member adds at fixed indices 0,1,2, written as the genuine bare-block VectorAdd expression form: { out[0]=out[0]+rhs[0]; out[1]=out[1]+rhs[1]; out[2]=out[2]+rhs[2]; }. Both bases must be a plain identifier plus one fixed dot/arrow member, typed as ordinary three-float arrays, with nonvolatile roots and members. No calls, dynamic indices, casts, temporaries, new objects or one-shot loops are introduced. Component order and the output-first addition order stay. Reject an unbraced control header immediately before the run. The motivating IDO 5.3 -O2 -mips1 native view routine improved30 to exact0 with the public macro form; this measures the combined explicit-add and bare-block form, not an isolated brace or compiler-pass effect. The generic inline single-line spelling was independently measured exact0 under IDO5.3 -O2 -mips1. Reject atomic spellings in the source prefix or function body; the type reader otherwise ignores an _Atomic qualifier.",
+  "families": [
+    "vector_add_member_block"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 101,
+  "sites": [
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<out>(?P<out_root>@IDENT@)(?:\\.|->)(?P<out_member>@IDENT@))\\[0\\][ \\t]*\\+=[ \\t]*(?P<rhs>(?P<rhs_root>@IDENT@)(?:\\.|->)(?P<rhs_member>@IDENT@))\\[0\\];[ \\t]*\\n(?P=lead)(?P=out)\\[1\\][ \\t]*\\+=[ \\t]*(?P=rhs)\\[1\\];[ \\t]*\\n(?P=lead)(?P=out)\\[2\\][ \\t]*\\+=[ \\t]*(?P=rhs)\\[2\\];",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "out_root",
+            "member": "out_member",
+            "type": "(?:f32|float) \\[(?:3|0x3)\\]"
+          }
+        },
+        {
+          "member_declared_as": {
+            "base": "rhs_root",
+            "member": "rhs_member",
+            "type": "(?:f32|float) \\[(?:3|0x3)\\]"
+          }
+        },
+        {
+          "not_volatile": "out_root"
+        },
+        {
+          "not_volatile": "out_member"
+        },
+        {
+          "not_volatile": "rhs_root"
+        },
+        {
+          "not_volatile": "rhs_member"
+        },
+        {
+          "body_before": {
+            "lacks": "\\)\\s*\\Z|\\b(?:else|do)\\s*\\Z"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "\\b(?:_Atomic|atomic_[A-Za-z_]\\w*)\\b"
+          }
+        }
+      ],
+      "replace": "{lead}{{out}[0]={out}[0]+{rhs}[0];{out}[1]={out}[1]+{rhs}[1];{out}[2]={out}[2]+{rhs}[2];}"
+    },
+    {
+      "in": "declarations",
+      "required": true,
+      "present": true,
+      "match": "\\A(?P<prefix>(?![\\s\\S]*\\b(?:_Atomic|atomic_[A-Za-z_]\\w*)\\b)[\\s\\S]+)\\Z",
+      "replace": "{prefix}"
+    }
+  ],
+  "children": {
+    "all": "vector_add_member_block"
+  }
+}

@@ -1135,3 +1135,46 @@ fn packed_word_opcode_can_stay_outside_parenthesized_fields() {
         assert!(run(&source, asm).is_empty(), "unrelated packed word: {source}");
     }
 }
+
+#[test]
+fn three_inplace_vector_member_adds_can_use_the_bare_block_expression_form() {
+    let run = |src: &str| {
+        registry::run("rule:vector_add_member_block", &Context::new(src, "f"))
+            .expect("the rule runs").into_iter().map(|(_, text)| text).collect::<Vec<_>>()
+    };
+    let src = "typedef struct VecState { float value[3]; } VecState;\nextern VecState output;\nextern VecState *source;\nvoid f(void) {\n    output.value[0] += source->value[0];\n    output.value[1] += source->value[1];\n    output.value[2] += source->value[2];\n}\n";
+    let fixed = "typedef struct VecState { float value[3]; } VecState;\nextern VecState output;\nextern VecState *source;\nvoid f(void) {\n    {output.value[0]=output.value[0]+source->value[0];output.value[1]=output.value[1]+source->value[1];output.value[2]=output.value[2]+source->value[2];}\n}\n";
+    assert_eq!(run(src), [fixed.to_string()]);
+    let directions = |s: &str| s.replace("extern VecState output;", "extern VecState *output;")
+        .replace("extern VecState *source;", "extern VecState source;")
+        .replace("output.value", "output->value").replace("source->value", "source.value");
+    assert_eq!(run(&directions(src)), [directions(fixed)]);
+    assert_eq!(run(&src.replace("source->value", "output.value")), [fixed.replace("source->value", "output.value")]);
+    for source in [
+        fixed.to_string(),
+        src.replace("float value", "volatile float value"),
+        src.replace("extern VecState output;", "extern volatile VecState output;"),
+        src.replace("extern VecState *source;", "extern VecState * volatile source;"),
+        src.replace("extern VecState *source;", "extern volatile VecState *source;"),
+        src.replace("float value", "_Atomic(float) value"),
+        src.replace("float value", "_Atomic float value"),
+        src.replace("float value", "atomic_float value"),
+        src.replace("float value", "double value"),
+        src.replace("float value", "int value"),
+        src.replace("value[3];", "value[4];"),
+        src.replace("source->value", "fetch()->value"),
+        src.replace("source->value", "source++->value"),
+        src.replace("source->value[1]", "source->value[index++]"),
+        src.replace("source->value[1]", "other->value[1]"),
+        src.replace("source->value[1]", "source->value[2]"),
+        src.replace("+=", "-="),
+        src.replace("    output.value[1]", "    update();\n    output.value[1]"),
+        src.replace("    output.value[0]", "    if (ready)\n    output.value[0]"),
+        src.replace("    output.value[0]", "    if (ready) act();\n    else\n    output.value[0]"),
+        src.replace("source->value", "source->node->value"),
+        format!("void f(void) {{\n/*\n{src}*/\n}}\n"),
+        "void f(void) { puts(\"output.value[0] += source->value[0];\\noutput.value[1] += source->value[1];\\noutput.value[2] += source->value[2];\"); }\n".to_string(),
+    ] {
+        assert!(run(&source).is_empty(), "unsafe or unrelated vector run: {source}");
+    }
+}
