@@ -380,14 +380,14 @@ fn claim(part: &View, argument: &str, depth: usize) -> Claim {
     if let Some(g) = whole(r"arg([0-9]+)\s*&\s*(0x[0-9A-Fa-f]+|[0-9]+)") {
         return Claim::Is(Value::Masked(g[0].parse().unwrap_or(9), integer(&g[1]).unwrap_or(0)));
     }
-    if let Some(g) = whole(r"&\s*sp([0-9A-F]+)") {
+    if let Some(g) = whole(r"(?&)\s*sp([0-9A-F]+)") {
         return u32::from_str_radix(&g[0], 16).map_or(Claim::Is(Value::Unknown), |o| Claim::Is(Value::Stack(o)));
     }
     // `sp20` is the word there, or the array that starts there
     if let Some(g) = whole(r"sp([0-9A-F]+)") {
         return u32::from_str_radix(&g[0], 16).map_or(Claim::Is(Value::Unknown), Claim::Local);
     }
-    if let Some(g) = whole(r"&\s*([A-Za-z_]\w*)(?:\[0\])?") {
+    if let Some(g) = whole(r"(?&)\s*([A-Za-z_]\w*)(?:\[0\])?") {
         if !re(r"\A(?:sp|arg|var_|temp_|phi_)").match_at(&cs(&g[0]), 0).is_some() {
             return Claim::Is(Value::Symbol(g[0].clone()));
         }
@@ -398,7 +398,7 @@ fn claim(part: &View, argument: &str, depth: usize) -> Claim {
     }
     // a temporary set exactly once says what its one value says
     if depth == 0 && re(r"\A(?:temp_|var_|phi_)\w+\Z").match_at(&cs(&t), 0).is_some() {
-        let set = re(&format!(r"\b{t}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|&)\s*{t}\b"));
+        let set = re(&format!(r"\b{t}\s*(?:(?:[-+*/%&|^]|<<|>>)?=(?!=)|\+\+|--)|(?:\+\+|--|(?&))\s*{t}\b"));
         let found = finditer(&set, &part.clean, part.opening, part.end);
         if let [only] = found.as_slice() {
             let rest = text(&part.source, only[1].unwrap(), part.end);
