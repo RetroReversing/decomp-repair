@@ -1052,6 +1052,9 @@ struct Loop<'a> {
     literal: bool,
     /// Every walking pointer is set on the way into the pair, so it starts the same each time the pair runs.
     set_ahead: bool,
+    /// The `for`'s test: `<` under `n > 0`; `!=` where the draft only says `n != 0` of a signed `n`, which may be
+    /// negative and then goes round until the counter wraps to it.
+    test: &'static str,
 }
 
 /// Bytes per element of a pointee.
@@ -1543,6 +1546,7 @@ fn remainder_loop<'a>(function: &Function, block: &'a [Stmt], at: usize, tail: b
         four_setup,
         bound,
         literal,
+        test: "<",
         set_ahead: false,
     })
 }
@@ -1631,8 +1635,9 @@ fn last_set<'a>(path: &[Frame<'a>], name: &str) -> Option<&'a Ex> {
     None
 }
 
-/// Whether an `if` round the statement says `count > 0`, with nothing it is made of set since.
-fn positive(function: &Function, path: &[Frame<'_>], count: &Ex) -> bool {
+/// The `for`'s test, from the `if` round the statement that says `count > 0` or `count != 0`, with nothing it is made
+/// of set since.
+fn positive(function: &Function, path: &[Frame<'_>], count: &Ex) -> Option<&'static str> {
     let mut names = Vec::new();
     visit(count, &mut |x| {
         if let Ex::Id(v) = x {
@@ -1640,6 +1645,10 @@ fn positive(function: &Function, path: &[Frame<'_>], count: &Ex) -> bool {
         }
     });
     let unsigned = matches!(plain(count), Ex::Id(v) if function.types.get(v).is_some_and(|t| t.starts_with('u')));
+    let nonzero = |e: &Ex| match e {
+        Ex::Bin(op, a, b) => op == "!=" && plain(a) == plain(count) && number(b) == Some(0),
+        other => plain(other) == plain(count),
+    };
     let says = |e: &Ex| match e {
         Ex::Bin(op, a, b) => {
             let n = plain(count);
@@ -1653,24 +1662,29 @@ fn positive(function: &Function, path: &[Frame<'_>], count: &Ex) -> bool {
     for frame in path.iter().rev() {
         let before: Vec<&Stmt> = frame.block[..frame.at].iter().collect();
         if names.iter().any(|v| assigned(&before).contains(v)) || before.iter().any(|s| matches!(s.kind, Kind::Label(_))) {
-            return false;
+            return None;
         }
         match frame.parent.map(|p| &p.kind) {
             Some(Kind::If(cond, then, _)) => {
                 let taken = then.as_ptr() == frame.block.as_ptr();
-                if taken && conjuncts(cond).into_iter().any(|c| parts(c).last().is_some_and(|p| says(p))) {
-                    return true;
+                let tests = |f: &dyn Fn(&Ex) -> bool| conjuncts(cond).into_iter().any(|c| parts(c).last().is_some_and(|p| f(p)));
+                if taken && tests(&says) {
+                    return Some("<");
+                }
+                if taken && tests(&nonzero) {
+                    return Some("!=");
                 }
             }
             Some(Kind::Block(_)) => {}
-            _ => return false,
+            _ => return None,
         }
     }
-    false
+    None
 }
 
-/// The pair runs only for a positive count, from a counter at zero, to a count nothing inside changes.
-fn counted(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> bool {
+/// The pair runs only for a count that is not zero, from a counter at zero, to a count nothing inside changes; the
+/// `for`'s test if so.
+fn counted(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> Option<&'static str> {
     let mut steady = true;
     let mut inside = found.round.clone();
     inside.extend(found.four.iter().chain(&found.four_setup));
@@ -1686,11 +1700,11 @@ fn counted(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> bool {
         Ex::Un(o, _) if o == "*" || o == "&" => steady = false,
         _ => {}
     });
-    steady
+    let fine = steady
         && !function.addressed.contains(&found.counter)
         && (function.locals.contains(&found.counter) || function.params.contains(&found.counter))
-        && last_set(path, &found.counter).and_then(number) == Some(0)
-        && positive(function, path, &found.count)
+        && last_set(path, &found.counter).and_then(number) == Some(0);
+    positive(function, path, &found.count).filter(|_| fine)
 }
 
 /// Whether the pointer the unrolled loop stops at is the walk's start plus the count, at the walk's own stride.
@@ -1750,7 +1764,7 @@ fn ends_at_count(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> b
         advance(function, &found.round, found.literal).keys().any(|w| {
             value_of(w).is_some_and(|at| match plain(at) {
                 Ex::Bin(op, a, b) if op == "+" && zero(b) => plain(a) == plain(base),
-                Ex::Un(amp, a) if amp == "&" => {
+                Ex::Un(amp, a) if amp == "&" && matches!(a.as_ref(), Ex::Index(..)) => {
                     matches!(a.as_ref(), Ex::Index(x, i) if number(i) == Some(0) && plain(x) == plain(base))
                 }
                 at => at == plain(base),
@@ -1885,10 +1899,9 @@ fn find_loops<'a>(function: &'a Function, path: &mut Vec<Frame<'a>>, stmts: &'a 
         let s = &stmts[k];
         path.push(Frame { block: stmts, at: k, parent });
         if let Some(mut found) = remainder_loop(function, stmts, k, tail) {
-            if counted(function, path, &found)
-                && remainder_of(path, &found)
-                && ends_at_count(function, path, &found)
-            {
+            let test = counted(function, path, &found).filter(|_| remainder_of(path, &found) && ends_at_count(function, path, &found));
+            if let Some(test) = test {
+                found.test = test;
                 let took_all = found.end != s.end;
                 let here = assigned(&found.setup);
                 found.set_ahead = found.steps.keys().all(|w| here.contains(w) || last_set(path, w).is_some());
@@ -1988,7 +2001,7 @@ fn walking(
         }
         let names = Names { index: counter.to_string(), pointers: BTreeMap::new() };
         let count = wrap(&found.count, 8, &names);
-        new.push_str(&format!("for ({counter} = 0; {counter} < {count}; {counter}++) {{\n"));
+        new.push_str(&format!("for ({counter} = 0; {counter} {} {count}; {counter}++) {{\n", found.test));
         let mut stepped = false;
         let mut whole = true;
         for s in body {
@@ -2190,10 +2203,11 @@ fn drop_dead(body: &str, locals: &BTreeSet<String>, params: &BTreeSet<String>) -
                 continue;
             }
             for &k in &heads {
-                let test = format!("< {name};");
                 let loose = ['&', '|', '^', '?', '<', '>', '=', ','].iter().any(|c| value.contains(*c));
-                let put = if loose { format!("< ({value});") } else { format!("< {value};") };
-                lines[k] = lines[k].replace(&test, &put);
+                let value = if loose { format!("({value})") } else { value.clone() };
+                for op in ["<", "!="] {
+                    lines[k] = lines[k].replace(&format!("{op} {name};"), &format!("{op} {value};"));
+                }
             }
             if heads.iter().any(|&k| words(&lines[k]).contains(&name.as_str())) {
                 continue;
@@ -2522,7 +2536,7 @@ fn rewrite(
             new.push_str(&format!("{kept}\n{inner}"));
         }
         let count = wrap(&found.count, 8, &names);
-        new.push_str(&format!("for ({index} = 0; {index} < {count}; {index}++) {{\n"));
+        new.push_str(&format!("for ({index} = 0; {index} {} {count}; {index}++) {{\n", found.test));
         write_effects(&effects, &names, &format!("{inner}    "), &mut new);
         new.push_str(&format!("{inner}}}"));
         if found.guard.is_some() {
@@ -2880,6 +2894,16 @@ block_5:
         let src = COPY.replace("        }\n    }\n}\n", "        }\n    }\n    g(temp_t0);\n}\n");
         for child in run(&src, "f") {
             assert!(child.contains("temp_t0 = count & 3;") && child.contains("if (count > 0) {"), "{child}");
+        }
+    }
+
+    #[test]
+    fn a_signed_count_only_known_not_zero_keeps_not_equal() {
+        let src = COPY.replace("if (count > 0) {", "if (count != 0) {");
+        let all = run(&src, "f");
+        assert!(!all.is_empty(), "{src}");
+        for child in all {
+            assert!(child.contains("!= count;") && !child.contains("< count;"), "{child}");
         }
     }
 
