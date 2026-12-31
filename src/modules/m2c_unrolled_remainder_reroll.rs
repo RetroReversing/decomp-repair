@@ -542,6 +542,8 @@ struct Function {
     reads: Vec<(usize, String)>,
     /// Names whose address is taken.
     addressed: BTreeSet<String>,
+    /// Names assigned, stepped or incremented anywhere.
+    assigned: BTreeSet<String>,
     /// Every `goto`'s label.
     gotos: Vec<String>,
     /// Where each bare `return;` starts.
@@ -2246,6 +2248,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Vec<char>, Vec<char>)> {
         reads: Vec::new(),
         addressed: BTreeSet::new(),
         gotos: Vec::new(),
+        assigned: assigned(&body.iter().collect::<Vec<_>>()),
         returns: BTreeSet::new(),
     };
     let mut spans = Vec::new();
@@ -2416,7 +2419,10 @@ fn rewrite(
                 }
                 // Only a parameter or a local's address is the same everywhere in the function.
                 let steady = match base {
-                    Ex::Id(v) => function.params.contains(v),
+                    // (A parameter assigned or addressed anywhere may not hold at the top what it holds at the loop.)
+                    Ex::Id(v) => {
+                        function.params.contains(v) && !function.addressed.contains(v) && !function.assigned.contains(v)
+                    }
                     _ => false,
                 };
                 let base_text = print(base, &plain_names);
@@ -2759,6 +2765,17 @@ block_5:
             .replace("var_a0 = to;\n", "var_a0 = to;\n    sp1 = 3;\n    buffer = 4;\n    g(&sp0);\n");
         for child in run(&src, "f") {
             assert!(child.contains("sp1 = 3;") && child.contains("buffer = 4;"), "{child}");
+        }
+    }
+
+    #[test]
+    fn a_parameter_set_on_the_way_gets_no_pointer_local_at_the_top() {
+        let src = COPY
+            .replace("u8 *to, u8 *from", "s32 to, u8 *from")
+            .replace("var_a0 = to;\n", "to += 8;\n    var_a0 = to;\n")
+            .replace("    u8 *var_a0;\n", "    s32 var_a0;\n");
+        for child in run(&src, "f") {
+            assert!(!child.contains("= (u8 *) to;\n    s32"), "{child}");
         }
     }
 
