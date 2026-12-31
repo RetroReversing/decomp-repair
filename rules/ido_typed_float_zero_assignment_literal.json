@@ -1,0 +1,49 @@
+{
+  "schema": 1,
+  "id": "ido_typed_float_zero_assignment_literal",
+  "description": "Reverse assignment companion to ido_float_zero_compare_int_literal: a complete integer-zero RHS stored to an already declared float member becomes 0.0f, with no destination type, arithmetic or comparison changes. Emit the entire set of eligible stores together. Require a proven f32/float member and nonvolatile base/member; conservatively reject atomic declarations. The existing rule offers float literals as integer zeros, including comparisons; keeping this reverse assignment-only set separate avoids coupling it to those comparison changes. On one native controller-command builder under IDO 5.3 -O2 -mips1, changing five existing float-member zero RHS spellings together improved 3845 to 2033. The field types were unchanged; individual-store effects and an optimizer-pass cause were not established.",
+  "families": [
+    "ido_float_zero_compare_int_literal"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 125,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\A(?![\\s\\S]*\\b(?:_Atomic|atomic_float|atomic_float_t)\\b)(?P<prefix>[\\s\\S]+)\\Z",
+      "replace": "{prefix}"
+    },
+    {
+      "match": "(?P<head>^[ \\t]*(?P<base>@IDENT@)->(?P<member>@IDENT@)[ \\t]*=[ \\t]*)0(?P<tail>[ \\t]*;)",
+      "where": [
+        {
+          "member_declared_as": {
+            "base": "base",
+            "member": "member",
+            "type": "(?:f32|float)"
+          }
+        },
+        {
+          "not_volatile": "base"
+        },
+        {
+          "not_volatile": "member"
+        },
+        {
+          "body_through": {
+            "lacks": "\\b(?:_Atomic|atomic_float|atomic_float_t)\\b"
+          }
+        }
+      ],
+      "replace": "{head}0.0f{tail}"
+    }
+  ],
+  "children": {
+    "all": "ido_float_zero_compare_int_literal",
+    "require_all_sites": true
+  }
+}
