@@ -1300,13 +1300,22 @@ fn repeatable(function: &Function, found: &Loop<'_>) -> bool {
             return false;
         };
         let walker = matches!(l.as_ref(), Ex::Id(v) if found.steps.contains_key(v));
-        let mut ok = true;
+        // How often each name is read for its value: `&name` is an address, the same whatever is stored there.
+        let mut valued: BTreeMap<String, i64> = BTreeMap::new();
         visit(r, &mut |x| match x {
-            Ex::Id(v) => {
-                ok &= *v != found.counter && (walker || !changed.contains(v));
-                // A name of the file's, not the function's, is memory.
-                ok &= !writes || function.locals.contains(v) || function.params.contains(v);
+            Ex::Id(v) => *valued.entry(v.clone()).or_default() += 1,
+            Ex::Un(amp, a) if amp == "&" => {
+                if let Ex::Id(v) = a.as_ref() {
+                    *valued.entry(v.clone()).or_default() -= 1;
+                }
             }
+            _ => {}
+        });
+        // A name of the file's, not the function's, is memory.
+        let mut ok = !writes
+            || valued.iter().all(|(v, n)| *n == 0 || function.locals.contains(v) || function.params.contains(v));
+        visit(r, &mut |x| match x {
+            Ex::Id(v) => ok &= *v != found.counter && (walker || !changed.contains(v)),
             Ex::Index(..) | Ex::Member(..) => ok &= !writes,
             Ex::Un(o, _) if o == "*" => ok &= !writes,
             Ex::Call(f, _) if f == "M2C_FIELD" => ok &= !writes,
@@ -1763,9 +1772,11 @@ fn ends_at_count(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> b
             return false;
         }
         let zero = |e: &Ex| matches!(e, Ex::Bin(op, a, b) if op == "*" && (number(a) == Some(0) || number(b) == Some(0)) || op == "<<" && number(a) == Some(0)) || number(e) == Some(0);
+        // (or a name the set-up put zero in: `t = 0 * 4; p = base + t`)
+        let nil = |e: &Ex| zero(e) || matches!(plain(e), Ex::Id(v) if value_of(v).is_some_and(|x| zero(plain(x))));
         advance(function, &found.round, found.literal).keys().any(|w| {
             value_of(w).is_some_and(|at| match plain(at) {
-                Ex::Bin(op, a, b) if op == "+" && zero(b) => plain(a) == plain(base),
+                Ex::Bin(op, a, b) if op == "+" && nil(b) => plain(a) == plain(base),
                 Ex::Un(amp, a) if amp == "&" && matches!(a.as_ref(), Ex::Index(..)) => {
                     matches!(a.as_ref(), Ex::Index(x, i) if number(i) == Some(0) && plain(x) == plain(base))
                 }
@@ -2947,6 +2958,12 @@ loop_6:
         assert!(!run(src, "f").is_empty());
         let off = src.replace("[count]);", "[count + 1]);");
         assert!(run(&off, "f").is_empty(), "{}", child(&off));
+    }
+
+    #[test]
+    fn an_address_in_the_set_up_is_not_a_read_of_memory() {
+        let src = COPY.replace("var_a0 = to;", "var_a0 = &D_80000000;");
+        assert!(run(&src, "f").iter().any(|c| c.contains("for (i = 0; i < count; i++)")), "{}", child(&src));
     }
 
     #[test]
