@@ -1,0 +1,36 @@
+{
+  "schema": 1,
+  "id": "while_call_zero_entry_guard",
+  "description": "Companion to while_test_at_top for a two-exit call-controlled polling loop without an extra body scope: while (ready(args) == 0) { if (finished(...)) { break; } } becomes for (;;) { if (ready(args) != 0) { break; } if (finished(...)) { break; } }. Balanced call arguments and the single original conditional-break statement are preserved. Requiring exactly that statement structurally excludes C89 body declarations, typedefs, function-pointer declarations, labels, gotos and other statements; no declarations are crossed by the inserted guard. Require a nonempty declaration prefix and reject source preprocessor directives. Unlike while_test_at_top, this form has no inner block or target-j gate. One native menu dispatcher under IDO 5.3 -O2 -mips1 improved 1230 to exact 0 with only this loop edit. Its original while form emitted an extra call site in the measured build; no optimizer-pass cause is claimed. Existing ido_while_step_tail_for_break instead requires a flat body ending in an increment.",
+  "families": [
+    "while_test_at_top"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "in": "declarations",
+      "present": true,
+      "required": true,
+      "match": "\\A(?![\\s\\S]*^[ \\t]*#)(?P<prefix>[\\s\\S]+)\\Z",
+      "replace": "{prefix}"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)while[ \\t]*\\([ \\t]*(?!(?:sizeof|_Alignof|__alignof__|typeof|__typeof__)\\b)(?P<callee>@IDENT@)[ \\t]*(?P<args>@PARENS@)[ \\t]*==[ \\t]*0[ \\t]*\\)[ \\t]*\\{(?P<body>[ \\t\\r\\n]*if[ \\t]*(?P<exit>@PARENS@)[ \\t]*\\{[ \\t\\r\\n]*break[ \\t]*;[ \\t\\r\\n]*\\}[ \\t\\r\\n]*)\\}",
+      "where": [
+        {
+          "body_through": {
+            "lacks": "^[ \\t]*#"
+          }
+        }
+      ],
+      "replace": "{lead}for (;;) {\n{lead}    if ({callee}{args} != 0) {\n{lead}        break;\n{lead}    }{body}}"
+    }
+  ],
+  "children": {
+    "all": "while_test_at_top",
+    "require_all_sites": true
+  }
+}
