@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "id": "member_snapshot_after_return_guards",
+  "description": "A pointer snapshot of a record member just before two adjacent early-return guards and a swap of two members: saved=state.active; if(state.peer->target!=saved)return; if(state.peer->busy)return; state.active=state.peer; state.peer=saved;. Propose the first guard reading state.active directly and the snapshot assigned after both guards, immediately before the unchanged swap. Keep all later uses and declarations. Restrict to a plain pointer local, simple member reads, no visible volatile storage, source directives, address escape, preceding control-flow context or loop placement. IDO 7.1 -O2 -mips1, an N64 actor callback improved 35 to 0 by only this source change. This is a candidate generator requiring exact judging, not a general refactoring guarantee about unknown header macros, effective qualifiers or aliases. The compiler allocation cause has not been established.",
+  "families": [
+    "member_snapshot_after_return_guards"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 100,
+  "sites": [
+    {
+      "match": "(?P<prefix>[;{}][ \\t]*\\n)(?P<lead>[ \\t]*)(?P<saved>@IDENT@)\\s*=\\s*(?P<root>@IDENT@)\\.(?P<active>@IDENT@)\\s*;(?P<gap>\\s*)if\\s*\\(\\s*(?P=root)\\.(?P<peer>@IDENT@)\\s*->\\s*(?P<target>@IDENT@)\\s*!=\\s*(?P=saved)\\s*\\)\\s*(?P<return1>return\\s*;|\\{\\s*return\\s*;\\s*\\})(?P<gap2>\\s*)if\\s*\\(\\s*(?P=root)\\.(?P=peer)\\s*->\\s*(?P<busy>@IDENT@)\\s*\\)\\s*(?P<return2>return\\s*;|\\{\\s*return\\s*;\\s*\\})(?P<gap3>\\s*)(?P<swap>(?P=root)\\.(?P=active)\\s*=\\s*(?P=root)\\.(?P=peer)\\s*;\\s*(?P=root)\\.(?P=peer)\\s*=\\s*(?P=saved)\\s*;)",
+      "replace": "{prefix}{lead}if ({root}.{peer}->{target} != {root}.{active}) {return1}{gap2}if ({root}.{peer}->{busy}) {return2}{gap3}{saved} = {root}.{active};\n{lead}{swap}",
+      "where": [
+        {
+          "inside_loop": false
+        },
+        {
+          "declared_as": {
+            "group": "saved",
+            "type": "\\w+ \\*"
+          }
+        },
+        {
+          "not_volatile": "saved"
+        },
+        {
+          "not_volatile": "root"
+        },
+        {
+          "group_differs": {
+            "group": "saved",
+            "from": [
+              "root"
+            ]
+          }
+        },
+        {
+          "group_differs": {
+            "group": "active",
+            "from": [
+              "peer"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "\\b(?:if|for|while|do|switch|else|goto)\\b|:|\\b{saved}\\s*=(?!=)|\\b{root}\\b"
+          }
+        },
+        {
+          "body_around": {
+            "lacks": "^[ \\t]*#|\\b(?:goto|asm|__asm|__asm__)\\b|(?<!&)&\\s*\\(*\\s*(?:{root}|{saved})\\b(?!\\s*(?:\\.|->))"
+          }
+        }
+      ],
+      "required": true
+    },
+    {
+      "in": "declarations",
+      "match": "(?P<context>\\A(?![\\s\\S]*\\bvolatile\\b)(?![\\s\\S]*^[ \\t]*#)[\\s\\S]+\\Z)",
+      "replace": "{context}",
+      "present": true,
+      "required": true
+    },
+    {
+      "in": "signature",
+      "match": "(?<=\\()(?P<params>(?![\\s\\S]*\\b(?:@SAME:root@|@SAME:saved@)\\b)[^()]+)\\Z",
+      "replace": "{params}",
+      "present": true,
+      "required": true
+    }
+  ],
+  "children": {
+    "all": "member_snapshot_after_return_guards"
+  }
+}
