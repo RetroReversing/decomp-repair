@@ -1,0 +1,35 @@
+{
+  "schema": 1,
+  "id": "first_test_goto_to_constant_return_made_direct",
+  "description": "A parameter copied into a local and then tested against 0 by a `goto` to a label that only returns a constant, `t = p; if (p == 0) goto L; ... L: return 0;`, written with the first test returning itself and the copy after it: `if (p == 0) { return 0; } t = p;`. The label stays for the other jumps. Case: an N64 switch-like test of a u8 parameter (KMC GCC 2.7.2 -O1), which masks the parameter twice. 125 -> 20, then single_use_inline 0.",
+  "families": [
+    "first_test_goto_to_constant_return_made_direct"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "sites": [
+    {
+      "match": "(?:(?<=[;{}]\\n)|(?<=[;{}]\\n\\n))(?P<lead>[ \\t]*)(?P<t>@IDENT@) = (?P<p>@IDENT@);\\n[ \\t]*if \\((?P=p) == 0\\) goto (?P<L>@IDENT@);(?P<mid>[\\s\\S]*?\\n(?P=L):\\n[ \\t]*return (?P<k>-?(?:0[xX][0-9A-Fa-f]+|\\d+));)",
+      "where": [
+        {
+          "group_differs": {
+            "group": "t",
+            "from": [
+              "p"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "has": "\\n[ \\t]*(?:s8|u8|s16|u16|s32|u32|int|short|char)[ \\t]+{t}[ \\t]*;"
+          }
+        }
+      ],
+      "replace": "{lead}if ({p} == 0) {\n{lead}    return {k};\n{lead}}\n{lead}{t} = {p};{mid}"
+    }
+  ],
+  "children": {
+    "all": "first_test_goto_to_constant_return_made_direct"
+  }
+}
