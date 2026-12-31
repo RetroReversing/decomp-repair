@@ -359,7 +359,9 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "sibling_call_arity_normalize.variants" => {
-            let v = variants_with(&super::fmt::text(a[0]), &super::fmt::text(a[1]), &super::fmt::text(a.get(2).copied().unwrap_or("")));
+            let (source, name, asm) = (super::fmt::text(a[0]), super::fmt::text(a[1]), super::fmt::text(a.get(2).copied().unwrap_or("")));
+            let mut v = variants_with(&source, &name, &asm);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, child, &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(f), s(t)])))
         }
         _ => None,

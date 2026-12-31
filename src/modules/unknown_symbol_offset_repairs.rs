@@ -85,6 +85,16 @@ fn sites(clean: &[char], body_start: usize, body_end: usize, symbols: &[(Text, u
         if end == 0 {
             return None;
         }
+        // a call's own parenthesis, `f(&s + 4, 1)`, opens an argument list and no expression: folding the comma into a
+        // cast made one argument of them all
+        let mut depth = 0i64;
+        let comma = clean[opening + 1..end - 1].iter().any(|&c| {
+            depth += matches!(c, '(' | '[' | '{') as i64 - matches!(c, ')' | ']' | '}') as i64;
+            c == ',' && depth == 0
+        });
+        if comma {
+            continue;
+        }
         let g1 = (h[2].unwrap() + body_start, h[3].unwrap() + body_start);
         let amp = (opening..g1.0).rev().find(|&i| clean[i] == '&').unwrap_or(usize::MAX);
         let symbol = clean[g1.0..g1.1].to_vec();

@@ -149,7 +149,10 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
             if a.len() < 2 || a[0] == "none" || a[1] == "none" {
                 return Some("ni".to_string());
             }
-            let v = variants(&text(a[0]), &text(a[1]));
+            let (source, name) = (text(a[0]), text(a[1]));
+            let asm = text(a.get(2).copied().unwrap_or(""));
+            let mut v = variants(&source, &name);
+            v.retain(|(_, child)| super::call_slots::keeps(&source, &cs(child), &name, &asm));
             Some(list(&v, |(f, t)| tuple(&[s(&cs(f)), s(t)])))
         }
         _ => None,

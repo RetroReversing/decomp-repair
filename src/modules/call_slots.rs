@@ -1,0 +1,469 @@
+//! What the target passes at each call, for every repair that takes an argument away.
+//!
+//! A rewrite that drops an argument the target passes scores lower (one instruction fewer to differ) and is saved as a
+//! function's best although it calls its callee wrongly: a constant in `$a2` and a fifth argument's stack word went
+//! that way. So an argument may go only where the target's code shows it cannot be one: on every MIPS O32 call to
+//! that callee its register or stack word is either not set on some way there since the last call (a compiler sets every
+//! argument on every way), or nothing sets it at all and the function has no parameter of its own to hand on. Anything
+//! else, a value the code also reads on the way (a temporary, or an argument used twice), keeps the argument.
+//!
+//! The walk follows branches with their delay slots (a likely branch runs its slot only when taken); a jump table's
+//! cases are reached from the state at its `jr`. Float arguments take `$f12`/`$f14` in the first two places.
+//! A callee the listing does not call by that name, and a variadic one, keep every argument.
+use super::csource::{blank, find};
+use super::pattern_repairs::{finditer, re, slice, span};
+use super::{cs, escape};
+use std::collections::BTreeMap;
+
+type Text = Vec<char>;
+
+const ARGS: [&str; 4] = ["a0", "a1", "a2", "a3"];
+const FA: [&str; 2] = ["f12", "f14"];
+const FIRST_STACK: usize = 6;
+const WORDS: usize = 12; // stack words 0x10..0x3c
+const SLOTS: usize = FIRST_STACK + WORDS;
+const ENTRY: u8 = 1;
+const CLOBBERED: u8 = 2;
+const WRITTEN: u8 = 4;
+const INDIRECT: &str = "<indirect>";
+const STORES: [&str; 16] = ["sb", "sh", "sw", "sd", "sc", "scd", "swl", "swr", "sdl", "sdr", "swc1", "sdc1", "swc2", "sdc2", "s.s", "s.d"];
+const LIKELY: [&str; 12] = ["beql", "bnel", "beqzl", "bnezl", "blezl", "bgtzl", "bltzl", "bgezl", "bc1tl", "bc1fl", "bltzall", "bgezall"];
+
+type State = [u8; SLOTS];
+
+struct Instruction {
+    op: String,
+    args: Vec<String>,
+}
+
+fn register(word: &str) -> Option<&str> {
+    let at = word.find('$')?;
+    let rest = &word[at + 1..];
+    let end = rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len());
+    Some(&rest[..end])
+}
+
+fn number(t: &str) -> Option<i64> {
+    let (sign, t) = t.strip_prefix('-').map_or((1, t), |t| (-1, t));
+    let v = match t.strip_prefix("0x").or_else(|| t.strip_prefix("0X")) {
+        Some(h) => i64::from_str_radix(h, 16).ok()?,
+        None => t.parse().ok()?,
+    };
+    Some(sign * v)
+}
+
+/// The instructions, and where each label stands with whether it is a jump table's.
+fn parse(asm: &[char]) -> (Vec<Instruction>, BTreeMap<String, (usize, bool)>) {
+    let (mut code, mut labels, mut pending): (Vec<Instruction>, BTreeMap<String, (usize, bool)>, Vec<(String, bool)>) =
+        (vec![], BTreeMap::new(), vec![]);
+    let text: String = asm.iter().collect();
+    for line in text.lines() {
+        let mut l = line.trim();
+        while let Some(start) = l.find("/*") {
+            match l[start..].find("*/") {
+                Some(end) if start == 0 => l = l[end + 2..].trim(),
+                _ => {
+                    l = l[..start].trim();
+                    break;
+                }
+            }
+        }
+        if l.is_empty() {
+            continue;
+        }
+        let (op, rest) = l.split_once(char::is_whitespace).unwrap_or((l, ""));
+        if matches!(op, "glabel" | "jlabel" | "alabel" | "dlabel") {
+            if let Some(name) = rest.split_whitespace().next() {
+                pending.push((name.to_string(), op == "jlabel"));
+            }
+            continue;
+        }
+        if let Some(name) = l.strip_suffix(':') {
+            pending.push((name.to_string(), false));
+            continue;
+        }
+        if matches!(op, "endlabel" | "nonmatching") || op.starts_with('.') {
+            continue;
+        }
+        for (name, table) in pending.drain(..) {
+            labels.insert(name, (code.len(), table));
+        }
+        let args = if rest.trim().is_empty() { vec![] } else { rest.split(',').map(|a| a.trim().to_string()).collect() };
+        code.push(Instruction { op: op.to_string(), args });
+    }
+    (code, labels)
+}
+
+/// The register an instruction writes, and the stack words (offset, bytes) it stores with the register stored.
+fn effect(ins: &Instruction) -> (Option<&str>, Option<(i64, i64, &str)>) {
+    let op = ins.op.as_str();
+    let first = ins.args.first().and_then(|a| register(a));
+    if STORES.contains(&op) {
+        let stored = ins.args.last().and_then(|a| a.strip_suffix("($sp)")).and_then(number);
+        let wide = if matches!(op, "sd" | "sdc1" | "s.d") { 8 } else { 4 };
+        return (None, stored.map(|o| (o, wide, first.unwrap_or(""))));
+    }
+    if matches!(op, "mtc1" | "dmtc1" | "ctc1" | "mtc0") {
+        return (ins.args.get(1).and_then(|a| register(a)), None);
+    }
+    let none = op.starts_with('b') && op != "break"
+        || matches!(op, "j" | "jr" | "jal" | "jalr" | "nop" | "break" | "syscall" | "teq" | "tne" | "mult" | "multu" | "dmult" | "dmultu" | "mthi" | "mtlo")
+        || op.starts_with("c.")
+        || matches!(op, "div" | "divu" | "ddiv" | "ddivu") && (ins.args.len() == 2 || first == Some("zero"));
+    (first.filter(|r| !none && *r != "zero"), None)
+}
+
+struct Walk<'a> {
+    code: &'a [Instruction],
+    saves: Vec<bool>,
+}
+
+impl Walk<'_> {
+    fn step(&self, i: usize, mut state: State) -> State {
+        let Some(ins) = self.code.get(i) else { return state };
+        let (write, store) = effect(ins);
+        if let Some(w) = write {
+            if let Some(k) = ARGS.iter().position(|a| *a == w) {
+                state[k] = WRITTEN;
+            }
+            if let Some(k) = FA.iter().position(|a| *a == w) {
+                state[4 + k] = WRITTEN;
+            }
+        }
+        if let Some((offset, width, _)) = store {
+            if !self.saves[i] {
+                for o in (offset..offset + width).step_by(4) {
+                    if (0x10..0x10 + 4 * WORDS as i64).contains(&o) && o % 4 == 0 {
+                        state[FIRST_STACK + (o as usize - 0x10) / 4] = WRITTEN;
+                    }
+                }
+            }
+        }
+        state
+    }
+}
+
+/// Each call's callee and the state of every slot when it is made.
+fn calls(asm: &[char]) -> Vec<(String, State)> {
+    let (code, labels) = parse(asm);
+    let n = code.len();
+    // a register saved before anything sets it is not an argument
+    let (mut saves, mut set) = (vec![false; n], std::collections::BTreeSet::new());
+    for (i, ins) in code.iter().enumerate() {
+        let (write, store) = effect(ins);
+        if let Some((_, _, r)) = store {
+            let saved = r == "ra" || r == "fp" || r == "gp" || r.len() == 2 && r.starts_with('s') && r != "sp"
+                || r.starts_with('f') && r[1..].parse::<u32>().is_ok_and(|v| v >= 20);
+            saves[i] = saved && !set.contains(r);
+        }
+        if let Some(w) = write {
+            set.insert(w.to_string());
+        }
+    }
+    let walk = Walk { code: &code, saves };
+    let mut tables: Vec<usize> = labels.values().filter(|l| l.1).map(|l| l.0).collect();
+    if tables.is_empty() {
+        tables = labels.values().map(|l| l.0).collect();
+    }
+    let target = |a: &str| labels.get(a).map(|l| l.0);
+    let mut seen: Vec<Option<State>> = vec![None; n];
+    let mut found: BTreeMap<usize, (String, State)> = BTreeMap::new();
+    let mut work: Vec<usize> = vec![];
+    let merge = |seen: &mut Vec<Option<State>>, work: &mut Vec<usize>, at: usize, state: State| {
+        if at >= n {
+            return;
+        }
+        let new = match seen[at] {
+            Some(old) => std::array::from_fn(|k| old[k] | state[k]),
+            None => state,
+        };
+        if seen[at] != Some(new) {
+            seen[at] = Some(new);
+            work.push(at);
+        }
+    };
+    let clobbered = [CLOBBERED; SLOTS];
+    merge(&mut seen, &mut work, 0, [ENTRY; SLOTS]);
+    let mut rounds = 0usize;
+    while let Some(i) = work.pop() {
+        rounds += 1;
+        if rounds > 100_000 {
+            return vec![];
+        }
+        let state = seen[i].unwrap_or([0; SLOTS]);
+        let ins = &code[i];
+        let op = ins.op.as_str();
+        let first = ins.args.first().map(String::as_str).unwrap_or("");
+        match op {
+            "jal" | "jalr" => {
+                let callee = if op == "jal" { first.split('+').next().unwrap_or("").to_string() } else { INDIRECT.to_string() };
+                found.insert(i, (callee, walk.step(i + 1, state)));
+                merge(&mut seen, &mut work, i + 2, clobbered);
+            }
+            "j" | "b" => {
+                let after = walk.step(i + 1, state);
+                match target(first) {
+                    Some(t) => merge(&mut seen, &mut work, t, after),
+                    None => {
+                        found.insert(i, (first.to_string(), after));
+                    }
+                }
+            }
+            "jr" => {
+                let after = walk.step(i + 1, state);
+                if first != "$ra" {
+                    for &t in &tables {
+                        merge(&mut seen, &mut work, t, after);
+                    }
+                }
+            }
+            _ if op.starts_with('b') && op != "break" => {
+                let to = ins.args.last().and_then(|a| target(a));
+                if LIKELY.contains(&op) {
+                    if let Some(t) = to {
+                        merge(&mut seen, &mut work, t, walk.step(i + 1, state));
+                    }
+                    merge(&mut seen, &mut work, i + 2, state);
+                } else {
+                    let after = walk.step(i + 1, state);
+                    if let Some(t) = to {
+                        merge(&mut seen, &mut work, t, after);
+                    }
+                    merge(&mut seen, &mut work, i + 2, after);
+                }
+            }
+            _ => merge(&mut seen, &mut work, i + 1, walk.step(i, state)),
+        }
+    }
+    found.into_values().collect()
+}
+
+/// The top-level arguments of the call whose parenthesis opens at `open`, and where it closes.
+fn arguments(clean: &[char], open: usize) -> Option<(Vec<(usize, usize)>, usize)> {
+    let (mut depth, mut start, mut spans) = (0i64, open + 1, vec![]);
+    for (i, &c) in clean.iter().enumerate().skip(open) {
+        match c {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    if clean[start..i].iter().any(|c| !c.is_whitespace()) || !spans.is_empty() {
+                        spans.push((start, i));
+                    }
+                    return Some((spans, i));
+                }
+            }
+            ',' if depth == 1 => {
+                spans.push((start, i));
+                start = i + 1;
+            }
+            _ => {}
+        }
+    }
+    None
+}
+
+fn words(clean: &[char], spans: &[(usize, usize)]) -> usize {
+    let wide = re(r"^\s*\(\s*(?:f64|s64|u64|double|long\s+long)\s*\)");
+    spans.iter().map(|&(a, b)| 1 + wide.match_at(slice(clean, a, b), 0).is_some() as usize).sum()
+}
+
+const NOT_CALLS: [&str; 13] = ["if", "while", "for", "switch", "return", "sizeof", "M2C_FIELD", "M2C_ERROR", "M2C_BITWISE", "M2C_BITS_F32", "M2C_PTR_FROM_F32", "__attribute__", "do"];
+
+/// The words each call of the function passes, by callee, in order: names, and `INDIRECT` for calls through pointers.
+fn passes(text: &[char], name: &[char]) -> Option<BTreeMap<String, Vec<usize>>> {
+    let clean = blank(text);
+    let (start, end) = find(text, name)?;
+    let open = start + slice(&clean, start, end).iter().position(|&c| c == '{')?;
+    let mut out: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for m in finditer(&re(r"(?<![\w.>])([A-Za-z_]\w*)\s*\("), &clean, open, end) {
+        let callee: String = slice(&clean, span(&m, 1).0, span(&m, 1).1).iter().collect();
+        if !NOT_CALLS.contains(&callee.as_str()) {
+            if let Some((spans, _)) = arguments(&clean, span(&m, 0).1 - 1) {
+                out.entry(callee).or_default().push(words(&clean, &spans));
+            }
+        }
+    }
+    // `((void (*)(s32))p)(a)` and `M2C_FIELD(p, s32 (**)(s32), 4)(a)`
+    let mut opened: Vec<usize> = vec![];
+    for i in open..end.min(clean.len()) {
+        match clean[i] {
+            '(' => opened.push(i),
+            ')' => {
+                let Some(from) = opened.pop() else { continue };
+                let next = (i + 1..clean.len()).find(|&j| !clean[j].is_whitespace());
+                let Some(next) = next.filter(|&j| clean[j] == '(') else { continue };
+                let inside: String = clean[from..i].iter().filter(|c| !c.is_whitespace()).collect();
+                if inside.contains("(*") {
+                    if let Some((spans, _)) = arguments(&clean, next) {
+                        out.entry(INDIRECT.to_string()).or_default().push(words(&clean, &spans));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(out)
+}
+
+/// The words of the function's own parameters, and whether any is a float.
+fn parameters(text: &[char], name: &[char]) -> (usize, bool) {
+    let clean = blank(text);
+    let header = re(&format!(r"\b{}\s*\(([^;{{}}]*)\)\s*\{{", escape(name).iter().collect::<String>()));
+    let Some(m) = header.search(&clean, 0) else { return (4, true) };
+    let list: String = slice(&clean, span(&m, 1).0, span(&m, 1).1).iter().collect();
+    let each: Vec<&str> = list.split(',').map(str::trim).filter(|p| !p.is_empty() && *p != "void").collect();
+    let spelled = |p: &str, names: &[&str]| !p.contains('*') && p.split(|c: char| !c.is_ascii_alphanumeric()).any(|w| names.contains(&w));
+    let count = each.iter().map(|p| 1 + spelled(p, &["f64", "s64", "u64", "double", "long"]) as usize).sum();
+    (count, each.iter().any(|p| spelled(p, &["f32", "f64", "float", "double"])))
+}
+
+/// The words a call to a callee may take, by the state at one of its calls: the places filled from the first on.
+fn needed(state: &State, own: (usize, bool), wide: bool) -> usize {
+    let maybe = |k: usize| {
+        let forwards = k < 4 && k < own.0 || (4..6).contains(&k) && own.1;
+        state[k] != 0 && state[k] & CLOBBERED == 0 && (state[k] & ENTRY == 0 || forwards)
+    };
+    let mut count = 0;
+    for place in 0..4 + WORDS {
+        let filled = match place {
+            // the first two places may be floats, in `$f12` and `$f14`, when the first is no integer
+            0 | 1 => maybe(place) || !maybe(0) && maybe(4 + place),
+            2 | 3 => maybe(place),
+            _ => maybe(FIRST_STACK + place - 4),
+        };
+        if filled {
+            count = place + 1;
+        } else if !(wide && (place == 1 || place == 3)) {
+            break; // (a place left free before an 8-byte argument)
+        }
+    }
+    count
+}
+
+fn same_function(listed: &str, written: &str) -> bool {
+    // (an overlay's copy carries a suffix in one of the two)
+    listed == written || listed.strip_prefix(written).is_some_and(|r| r.starts_with('_')) || written.strip_prefix(listed).is_some_and(|r| r.starts_with('_'))
+}
+
+/// Whether `child` passes every function it calls at least what the target may pass it, wherever it passes fewer than
+/// `source` did. A call `child` no longer makes is not this check's.
+pub fn keeps(source: &[char], child: &[char], name: &[char], asm: &[char]) -> bool {
+    let (Some(before), Some(after)) = (passes(source, name), passes(child, name)) else { return false };
+    let fewer: Vec<(&String, usize)> = before
+        .iter()
+        .filter_map(|(callee, was)| {
+            let now = after.get(callee)?;
+            let dropped = if was.len() == now.len() {
+                was.iter().zip(now).filter(|(w, n)| n < w).map(|(_, n)| *n).min()
+            } else {
+                now.iter().min().filter(|n| *n < was.iter().min().unwrap_or(&0)).copied()
+            };
+            Some((callee, dropped?))
+        })
+        .collect();
+    if fewer.is_empty() {
+        return true;
+    }
+    let sites = calls(asm);
+    let own = parameters(source, name);
+    let clean: String = blank(source).iter().collect();
+    let wide = re(r"\b(?:f64|s64|u64|double)\b").search(&cs(&clean), 0).is_some();
+    fewer.into_iter().all(|(callee, now)| {
+        let e: String = escape(&cs(callee)).iter().collect();
+        if callee != INDIRECT && re(&format!(r"\b{e}\s*\([^;{{}}]*\.\.\.")).search(&cs(&clean), 0).is_some() {
+            return false;
+        }
+        // (a name the listing does not call may be a pointer the source calls: then every call through a register)
+        let mut theirs: Vec<&State> = sites.iter().filter(|(c, _)| same_function(c, callee)).map(|(_, s)| s).collect();
+        if theirs.is_empty() && !re(&format!(r"(?m)^[\w \t*]+\b{e}\s*\(")).search(&cs(&clean), 0).is_some() {
+            theirs = sites.iter().filter(|(c, _)| c == INDIRECT).map(|(_, s)| s).collect();
+        }
+        !theirs.is_empty() && theirs.iter().all(|s| needed(s, own, wide) <= now)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn kept(source: &str, child: &str, asm: &str) -> bool {
+        keeps(&cs(source), &cs(child), &cs("f"), &cs(asm))
+    }
+
+    const THREE: &str = "s32 g(s32, s32, s32);\nvoid f(s32 arg0) {\n    g(arg0, 1, 1);\n}\n";
+    const TWO: &str = "s32 g(s32, s32);\nvoid f(s32 arg0) {\n    g(arg0, 1);\n}\n";
+
+    #[test]
+    fn a_constant_the_target_sets_stays() {
+        assert!(!kept(THREE, TWO, "jal g0\n nop\n addiu $a1, $zero, 0x1\n jal g\n addiu $a2, $zero, 0x1\n"));
+    }
+
+    #[test]
+    fn a_register_left_over_from_an_earlier_call_goes() {
+        assert!(kept(THREE, TWO, "addiu $a2, $zero, 0x1\n jal h\n nop\n jal g\n addiu $a1, $zero, 0x1\n"));
+    }
+
+    #[test]
+    fn a_register_nothing_sets_goes_unless_a_parameter_is_handed_on() {
+        let asm = "addiu $a1, $zero, 0x1\n jal g\n nop\n";
+        assert!(kept(THREE, TWO, asm));
+        let three = "void f(s32 arg0, s32 arg1, s32 arg2) {\n    g(arg0, 1, arg2);\n}\n";
+        let two = "void f(s32 arg0, s32 arg1, s32 arg2) {\n    g(arg0, 1);\n}\n";
+        assert!(!kept(three, two, asm));
+    }
+
+    #[test]
+    fn a_temporary_keeps_the_argument() {
+        assert!(!kept(THREE, TWO, "addiu $a1, $zero, 0x1\n lui $a2, 0x8000\n jal g\n lw $a0, 0x4($a2)\n"));
+    }
+
+    #[test]
+    fn a_fifth_argument_s_stack_word_stays() {
+        let five = "void f(void) {\n    g(1, 2, 3, 4, &D);\n}\n";
+        let four = "void f(void) {\n    g(1, 2, 3, 4);\n}\n";
+        let registers = "addiu $a0, $zero, 1\n addiu $a1, $zero, 2\n addiu $a2, $zero, 3\n addiu $a3, $zero, 4\n";
+        assert!(!kept(five, four, &format!("{registers} jal g\n sw $v0, 0x10($sp)\n")));
+        // the word is a saved register, not an argument
+        assert!(kept(five, four, &format!("sw $s0, 0x10($sp)\n {registers} jal g\n nop\n")));
+    }
+
+    #[test]
+    fn set_before_a_branch_for_calls_in_both_arms() {
+        let source = "void f(s32 arg0) {\n    if (arg0) {\n        g(1, 2);\n    } else {\n        g(1, 2);\n    }\n}\n";
+        let child = source.replacen("g(1, 2)", "g(1)", 2);
+        let asm = "addiu $a1, $zero, 2\n beqz $a0, .L1\n addiu $a0, $zero, 1\n jal g\n nop\n b .L2\n nop\n.L1:\n jal g\n nop\n.L2:\n jr $ra\n nop\n";
+        assert!(!kept(source, &child, asm));
+    }
+
+    #[test]
+    fn a_likely_branch_runs_its_slot_only_when_taken() {
+        // the slot sets $a1 on the taken way alone, and the call is on the other: left over from nothing there
+        let asm = "jal h\n nop\n bnel $v0, $zero, .L1\n addiu $a1, $zero, 2\n jal g\n addiu $a0, $zero, 1\n.L1:\n jr $ra\n nop\n";
+        assert!(kept("void f(void) {\n    g(1, 2);\n}\n", "void f(void) {\n    g(1);\n}\n", asm));
+        let plain = asm.replace("bnel", "bne");
+        assert!(!kept("void f(void) {\n    g(1, 2);\n}\n", "void f(void) {\n    g(1);\n}\n", &plain));
+    }
+
+    #[test]
+    fn floats_in_the_float_registers_stay() {
+        let source = "void f(void) {\n    g(1.0f, 2.0f);\n}\n";
+        let child = "void f(void) {\n    g(1.0f);\n}\n";
+        assert!(!kept(source, child, "jal h\n nop\n mtc1 $zero, $f12\n mtc1 $zero, $f14\n jal g\n nop\n"));
+    }
+
+    #[test]
+    fn a_callee_the_listing_does_not_name_and_a_variadic_one_keep_everything() {
+        assert!(!kept(THREE, TWO, "jal other\n nop\n"));
+        let source = "s32 g(s32, ...);\nvoid f(void) {\n    g(1, 2);\n}\n";
+        assert!(!kept(source, &source.replace("g(1, 2)", "g(1)"), "jal g\n addiu $a0, $zero, 1\n"));
+    }
+
+    #[test]
+    fn a_call_through_a_pointer() {
+        let source = "void f(void *arg0) {\n    M2C_FIELD(arg0, void (**)(s32, s32), 4)(1, 2);\n}\n";
+        let child = "void f(void *arg0) {\n    M2C_FIELD(arg0, void (**)(s32), 4)(1);\n}\n";
+        assert!(!kept(source, child, "lw $t9, 0x4($a0)\n addiu $a1, $zero, 2\n jalr $t9\n addiu $a0, $zero, 1\n"));
+        assert!(kept(source, child, "lw $t9, 0x4($a0)\n jalr $t9\n addiu $a0, $zero, 1\n"));
+    }
+}
