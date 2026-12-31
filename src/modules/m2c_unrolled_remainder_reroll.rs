@@ -1757,7 +1757,9 @@ fn ends_at_count(function: &Function, path: &[Frame<'_>], found: &Loop<'_>) -> b
                 names.push(v.clone());
             }
         });
-        if names.iter().any(|v| moved.contains(v) || function.addressed.contains(v)) {
+        // (`&name` is the same address wherever it is written, whatever happens to what is there.)
+        let address = matches!(plain(base), Ex::Un(amp, a) if amp == "&" && matches!(a.as_ref(), Ex::Id(_)));
+        if !address && names.iter().any(|v| moved.contains(v) || function.addressed.contains(v)) {
             return false;
         }
         let zero = |e: &Ex| matches!(e, Ex::Bin(op, a, b) if op == "*" && (number(a) == Some(0) || number(b) == Some(0))) || number(e) == Some(0);
@@ -2905,6 +2907,46 @@ block_5:
         for child in all {
             assert!(child.contains("!= count;") && !child.contains("< count;"), "{child}");
         }
+    }
+
+    #[test]
+    fn a_pointer_bound_from_an_address_ends_at_the_count() {
+        let src = "void f(s32 count) {
+    s32 var_v1;
+    s32 temp_a0;
+    s8 *var_s0;
+    s8 *var_s0_2;
+
+    var_v1 = 0;
+    if (count > 0) {
+        temp_a0 = count & 3;
+        if (temp_a0 != 0) {
+            var_s0 = &D_80000000;
+            do {
+                var_v1 += 1;
+                *var_s0 = -1;
+                var_s0 += 1;
+            } while (temp_a0 != var_v1);
+            if (var_v1 != count) {
+                goto loop_6;
+            }
+        } else {
+loop_6:
+            var_s0_2 = &(&D_80000000)[var_v1];
+            do {
+                var_s0_2 += 4;
+                M2C_FIELD(var_s0_2, s8 *, -1) = -1;
+                M2C_FIELD(var_s0_2, s8 *, -2) = -1;
+                M2C_FIELD(var_s0_2, s8 *, -3) = -1;
+                M2C_FIELD(var_s0_2, s8 *, -4) = -1;
+            } while (var_s0_2 != &(&D_80000000)[count]);
+        }
+    }
+}
+";
+        assert!(!run(src, "f").is_empty());
+        let off = src.replace("[count]);", "[count + 1]);");
+        assert!(run(&off, "f").is_empty(), "{}", child(&off));
     }
 
     #[test]
