@@ -68,6 +68,7 @@ fn preprocessing_guard_registry_child() {
         ("flags", Value::strs(&["@unknown.rsp"])),
         ("header", Value::str("#define observe(x) consume(selected,x)\n")),
         ("header", Value::str("#include <unknown.h>\n")),
+        ("header", Value::str("#define V volatile\ntypedef V float f32;\n")),
     ] {
         let bad = complete.clone().with(key, value.clone());
         assert!(run(&bad).is_empty(), "{key}={value:?}");
