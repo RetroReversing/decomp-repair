@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "id": "ido_float_zero_compare_int_literal",
-  "description": "A float compared with `0.0f` (`if (v > 0.0f && p >= 1.0f)`), written with the integer literal `0` when the target keeps two separate zero registers (`mtc1 $zero, $ft4` and `mtc1 $zero, $ft5`). IDO's cfe converts the int literal `0` to a float zero constant that uopt does not share with the `0.0f` literal used elsewhere (`p <= 0.0f`, `p = 0.0f`), so the loop gets two zero registers where all-`0.0f` source gets one. Same program. Case: an N64 per-frame pool update (aero-fighters-assaul `func_802333B0`, ido 5.3/7.1 -O2 -mips2, 230 insns): the velocity compares as `> 0` / `< 0` took 4713 -> 4065 on the way to 0.",
+  "description": "A float compared with `0.0f` (`if (v > 0.0f && p >= 1.0f)`), written with the integer literal `0` when the target keeps two separate zero registers (`mtc1 $zero, $ft4` and `mtc1 $zero, $ft5`). IDO's cfe converts the int literal `0` to a float zero constant that uopt does not share with the `0.0f` literal used elsewhere (`p <= 0.0f`, `p = 0.0f`), so the loop gets two zero registers where all-`0.0f` source gets one. Same program. Case: an N64 per-frame pool update (aero-fighters-assaul `func_802333B0`, ido 5.3/7.1 -O2 -mips2, 230 insns): the velocity compares as `> 0` / `< 0` took 4713 -> 4065 on the way to 0. Also offers complete assignment RHS literals 0.0f/0.0F as integer 0, on locals and named members, together or individually. Arithmetic operands, call arguments, declarations and negative zero are unchanged. In an IDO 7.1 -O2 MIPS I attack checker the two assignment spellings together improved a typed candidate 1025 -> 0 while true float trace ABI and geometry were unchanged. Individual-site effects and a compiler-pass cause were not established. This preserves destination types, unlike float_zero_store_word.",
   "families": [
     "ido_float_zero_compare_int_literal",
     "ido_float_zero_compare_int_literal_one"
@@ -29,6 +29,10 @@
         }
       ],
       "replace": "{lhs}{sp}{op}{sp2}0"
+    },
+    {
+      "match": "^(?P<lead>[ \\t]*)(?P<lhs>@IDENT@(?:(?:\\.|->)@IDENT@)?(?:(?:\\.|->)@IDENT@)?)[ \\t]*=(?!=)[ \\t]*0\\.0[fF][ \\t]*;",
+      "replace": "{lead}{lhs} = 0;"
     }
   ],
   "children": {
