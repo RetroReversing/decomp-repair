@@ -15,9 +15,29 @@ fn preprocessing_context_reaches_rule_dispatch() {
         .args(["--exact", "preprocessing_guard_registry_child", "--ignored", "--nocapture", "--test-threads=1"])
         .env("DECOMP_REPAIR_RULES", &dir)
         .output().unwrap();
-    std::fs::remove_dir_all(&dir).unwrap();
     assert!(String::from_utf8_lossy(&output.stdout).contains("1 passed"), "the isolated child did not run: {}", String::from_utf8_lossy(&output.stdout));
     assert!(output.status.success(), "{}\n{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    // The public CLI has no complete compiler inventory. Its old run/propose callers stay contained.
+    let source = "void f(void) {\n    char *selected, *spare;\n    selected = value;\n    observe(ALIAS);\n    observe(selected);\n}\n";
+    let c = dir.join("case.c");
+    let h = dir.join("context.h");
+    std::fs::write(&c, source).unwrap();
+    for (header, flags) in [("", ""), ("#define ALIAS selected\n", ""), ("", "-DALIAS=selected"), ("", "-include unknown.h")] {
+        std::fs::write(&h, header).unwrap();
+        for mode in ["run", "propose"] {
+            let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_decomprepair"));
+            command.arg(mode);
+            if mode == "run" { command.arg(MODULE); }
+            command.arg(&c).args(["--function", "f", "--header"]).arg(&h).args(["--flags", flags]);
+            if mode == "propose" { command.args(["--only", MODULE, "--json"]); }
+            let output = command.env("DECOMP_REPAIR_RULES", &dir).output().unwrap();
+            assert!(output.status.success(), "{mode}: {}", String::from_utf8_lossy(&output.stderr));
+            let answer = Value::from_json(&String::from_utf8(output.stdout).unwrap()).unwrap();
+            let proposals = if mode == "run" { &answer } else { answer.get("proposals").unwrap() };
+            assert!(proposals.items().unwrap().is_empty(), "{mode}: {answer:?}");
+        }
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
 }
 
 #[test]
@@ -36,6 +56,8 @@ fn preprocessing_guard_registry_child() {
     assert_eq!(run(&complete)[0].1, source.replace("observe(selected)", "observe(spare)"));
     for (key, value) in [
         ("header", Value::Null), ("flags", Value::Null), ("preprocessing", Value::Null),
+        ("preprocessing", Value::str("not JSON")),
+        ("preprocessing", Value::Bool(true)),
         ("preprocessing", Value::str(r##"{"complete":false,"predefines":""}"##)),
         ("preprocessing", Value::str(r##"{"complete":true}"##)),
         ("preprocessing", Value::str(r##"{"complete":true,"predefines":"#define observe(x) consume(selected,x)"}"##)),
