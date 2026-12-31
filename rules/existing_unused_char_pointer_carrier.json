@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "id": "existing_unused_char_pointer_carrier",
+  "description": "A used char-pointer local written and read through an existing unused char-pointer carrier declared beside it (`char *selected, *spare;`). Keep the complete declaration block and replace only selected identifier uses by spare. Neither pointer object may be addressed, the spare must be completely unmentioned after the declaration, and shadowed/member/macro/assembly cases are refused. IDO 5.3 -O2 -mips1 -G 0 -non_shared -Xcpluscomm -Wab,-r4300_mul -woff 649,838,712: a 386-instruction N64 player-death message routine retained every instruction and changed eleven format-pointer stack offsets to the native home, 11 -> 0. Both locals came from the complete public counterpart; no unused declaration was invented or removed. Original local-name identity is unknown. Existing pointer merging families remove a declaration or require two used values, which changes this frame.",
+  "families": [
+    "existing_unused_char_pointer_carrier"
+  ],
+  "archs": [
+    "mips"
+  ],
+  "order": 162,
+  "sites": [
+    {
+      "match": "(?P<decl>^[ \\t]+char[ \\t]*\\*[ \\t]*(?P<used>@IDENT@)[ \\t]*,[ \\t]*\\*[ \\t]*(?P<spare>@IDENT@)[ \\t]*;)(?![\\s\\S]*(?<![\\w.>])(?P=spare)\\b)(?![\\s\\S]*(?:\\b(?:volatile|restrict|asm|__asm__|__asm|offsetof|__builtin_offsetof)\\b))(?![\\s\\S]*(?:#))(?![\\s\\S]*(?:(?<!&)&\\s*[\\s(]*(?<![\\w.>])(?P=used)\\b))(?![\\s\\S]*(?:(?:\\.|->)\\s*(?P=used)\\b))(?![\\s\\S]*(?:\\(\\s*\\*\\s*(?P=used)\\b))(?![\\s\\S]*(?:\\b[A-Za-z_]\\w*\\s+[*\\s]*(?P=used)\\s*(?:[;=,\\[])))(?=[\\s\\S]*(?<![\\w.>])(?P=used)\\b\\s*=(?!=))(?=[\\s\\S]*\\([^;{}\\n]*(?<![\\w.>])(?P=used)\\b)(?P<body>[\\s\\S]+)\\Z",
+      "where": [
+        {
+          "group_differs": {
+            "group": "used",
+            "from": [
+              "spare"
+            ]
+          }
+        },
+        {
+          "body_before": {
+            "lacks": "[{}][\\s\\S]*[{}]"
+          }
+        }
+      ],
+      "replace": "{decl}{body}",
+      "substitute": [
+        {
+          "group": "body",
+          "match": "(?<![\\w.>]){used}\\b",
+          "replace": "{spare}"
+        }
+      ]
+    }
+  ],
+  "children": {
+    "all": "existing_unused_char_pointer_carrier"
+  }
+}
