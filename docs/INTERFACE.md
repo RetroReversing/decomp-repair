@@ -387,3 +387,11 @@ and `rules.load_files` (folder label, `[[file name, text], ...]`) exist for the 
 `DECOMP_REPAIR_SHIPPED_RULES` names a folder whose `*.json` files replace the compiled-in shipped rules, keeping their
 `builtin:rules/<name>.json` labels: a caller whose built library has the same Rust source as a new release installs that
 release by copying its `rules/`. A missing or empty folder leaves the compiled-in rules.
+
+### Explicit preprocessing context for JSON guards
+
+`{"macro_free_context": true}` is an additive, strictly validated `where` guard. Older engines reject the unknown guard. Its registry needs include `header`, `flags` and `preprocessing`. The last is JSON text with exactly `{"complete":true,"predefines":"..."}`: an explicit caller assertion that the macro inventory contains every compiler/environment predefined macro for these actual options. Missing facts, `complete:false`, malformed/partial metadata and unknown keys refuse. An empty header, flags string or complete predefined inventory is allowed only when explicitly supplied. No entry point infers preprocessing completeness from an allowlist of flags.
+
+`Rule::apply_with_context` and `rule_files::run_with_context` take optional complete header, flags and preprocessing inputs. Existing `apply`/`run` signatures remain available and fail closed for this guard. The engine CLI accepts `--header FILE --flags FLAGS --preprocessing FACTS.json`. Existing callers without genuine complete preprocessing metadata remain contained.
+
+The guard refuses used object/function macro names found in source, header or the complete predefined inventory, including macros with stringification or token pasting. Unused header macros are allowed. It also refuses includes, unknown directives, line splices/digraphs/trigraphs, reserved builtin identifiers, inline assembly, known frame introspection builtins and all compiler options outside an explicit code generation allowlist. `-D`, `-U`, preincludes and response files are therefore refused in joined and split forms. It never opens includes or consults the filesystem/environment. Cache keys include source, function name, header, flags and preprocessing metadata. Callers are responsible for supplying the complete actual preprocessing inputs; this is a macro absence check, not a type, volatility or identifier namespace proof.

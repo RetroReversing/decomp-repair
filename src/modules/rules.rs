@@ -275,6 +275,8 @@ pub struct MembersInARow {
 /// must differ from, every one), `declared_type`, or `asm_matches` (`asm` = the pattern, `group` and `others` empty).
 #[derive(Clone, Debug, Default)]
 pub struct Guard {
+    /// Require complete explicit header/flags facts and no macro use in the source.
+    pub macro_free_context: bool,
     pub equals_any: bool,
     pub differs: bool,
     pub group: String,
@@ -3485,8 +3487,95 @@ fn body_head(clean: &[char], opening: usize, end: usize) -> usize {
     opening + 1
 }
 
+/// Conservative preprocessing boundary for textual rewrites. It proves no macro expansion is involved,
+/// not C type/alias/namespace equivalence. Callers must supply the complete header and compiler options.
+/// Unknown options and includes refuse: this pure library neither runs a preprocessor nor opens includes.
+/// Source is the shared index's primary key; every other fact affecting this answer is in the secondary key.
+pub fn macro_free_context(source: &[char], name: &[char], header: Option<&[char]>, flags: Option<&str>, preprocessing: Option<&str>) -> bool {
+    let (Some(header), Some(flags), Some(preprocessing)) = (header, flags, preprocessing) else { return false };
+    let key = format!("rules.macro_free_context\0{}:{}{}:{}{}:{}", name.len(), name.iter().collect::<String>(), header.len(), header.iter().collect::<String>(), flags.len(), flags);
+    let key = format!("{key}{}:{preprocessing}", preprocessing.len());
+    crate::index::cached(source, &key, || {
+        let meter = crate::pyre::Meter::start(APPLY_STEP_BUDGET);
+        let Ok(facts) = crate::json::parse(preprocessing) else { return false };
+        let crate::json::Json::Object(entries) = &facts else { return false };
+        if entries.len() != 2 || !matches!(facts.get("complete"), Some(crate::json::Json::Bool(true))) { return false }
+        let Some(predefines) = facts.get("predefines").and_then(crate::json::Json::as_str) else { return false };
+        let predefines = cs(predefines);
+        // A complete macro dump has no unresolved conditionals or executable declarations.
+        // Merely tagging a fragment of a header as complete is not an inventory.
+        let inventory: String = blank(&predefines).iter().collect();
+        if inventory.lines().any(|line| {
+            let line = line.trim();
+            !line.is_empty() && !line.strip_prefix('#').is_some_and(|s| {
+                s.trim_start().strip_prefix("define").is_some_and(|rest| rest.starts_with(char::is_whitespace))
+            })
+        }) { return false }
+
+        let mut options = flags.split_whitespace();
+        while let Some(option) = options.next() {
+            match option {
+                "-O0" | "-O1" | "-O2" | "-O3" | "-mips1" | "-mips2" | "-mips3" | "-mips4"
+                | "-non_shared" | "-Xcpluscomm" | "-Wab,-r4300_mul" | "-g" | "-g0" | "-g1" | "-g2" | "-g3"
+                | "-ansi" | "-std=c89" | "-std=c90" | "-std=c99" => {},
+                "-G" => if !options.next().is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())) { return false },
+                "-woff" => if !options.next().is_some_and(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit() || c == b',')) { return false },
+                _ => return false,
+            }
+        }
+        let mut macros = std::collections::BTreeSet::new();
+        let mut executable = String::new();
+        for (is_source, text) in [(true, source), (false, header), (false, predefines.as_slice())] {
+            let raw: String = text.iter().collect();
+            if raw.contains("\\\n") || raw.contains("\\\r\n") || raw.contains("??") { return false }
+            let clean = blank(text);
+            let clean: String = clean.iter().collect();
+            // Translation-phase splicing, universal characters, digraphs and trigraphs can hide tokens
+            // from a textual lexer. Refuse them rather than interpreting only part of the input.
+            if clean.contains('\\') || clean.contains("%:") || clean.contains("??") { return false }
+            for line in clean.lines() {
+                if let Some(directive) = line.trim_start().strip_prefix('#') {
+                    let directive = directive.trim_start();
+                    let end = directive.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(directive.len());
+                    match &directive[..end] {
+                        "define" | "undef" | "if" | "ifdef" | "ifndef" | "elif" | "else" | "endif" | "line" => {},
+                        _ => return false,
+                    }
+                    if &directive[..end] == "define" && macros_of(&cs(line)).len() != 1 { return false }
+                } else if is_source {
+                    if line.contains('#') { return false }
+                    executable.push_str(line);
+                    executable.push('\n');
+                }
+            }
+            for (name, _) in macros_of(&cs(&clean)) {
+                macros.insert(name.iter().collect::<String>());
+            }
+        }
+        // Reserved preprocessing names include builtins such as __LINE__ and __COUNTER__.
+        // Every user macro is refused when used, even if its replacement does not name the changed local:
+        // this covers function/object aliases, argument stringification and token concatenation.
+        executable.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
+            .filter(|s| !s.is_empty())
+            .all(|word| !word.starts_with("__")
+                && !(word.starts_with('_') && word.chars().nth(1).is_some_and(char::is_uppercase))
+                && !matches!(word, "asm" | "_asm" | "alloca" | "_alloca")
+                && !macros.contains(word)) && !meter.gave_up()
+    })
+}
+
 pub fn apply(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: &[char]) -> Option<Vec<(String, Text)>> {
+    apply_with_context(rule, source, name, asm, Some(header), None, None)
+}
+
+/// Explicit preprocessing facts. Legacy entry points deliberately cannot satisfy a context guard.
+pub fn apply_with_context(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], header: Option<&[char]>, flags: Option<&str>, preprocessing: Option<&str>) -> Option<Vec<(String, Text)>> {
     let meter = crate::pyre::Meter::start(APPLY_STEP_BUDGET);
+    if rule.sites.iter().any(|s| s.guards.iter().any(|g| g.macro_free_context))
+        && !macro_free_context(source, name, header, flags, preprocessing) {
+        return Some(vec![]);
+    }
+    let header = header.unwrap_or(&[]);
     let children = apply_within(rule, source, name, asm, header);
     if !meter.gave_up() {
         return children;
@@ -3817,6 +3906,9 @@ fn apply_within(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], h
                     return p.search(&body, 0).is_some() != near.lacks;
                 }
                 let value = strip(group_text(&code_text, &hit, names, &g.group).unwrap_or(&[]));
+                if g.macro_free_context {
+                    return true; // The complete rule was checked before any matching or edits.
+                }
                 if g.same_at_reads {
                     let read = strip(g.others.first().and_then(|o| group_text(&code_text, &hit, names, o)).unwrap_or(&[]));
                     return same_at_reads(&part.clean, (top, part.opening, part.end), (start, end), value, read);
