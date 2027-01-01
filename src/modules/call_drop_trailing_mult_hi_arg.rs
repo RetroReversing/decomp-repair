@@ -6,7 +6,7 @@
 //! (exact 0-score match on A Bug's Life `func_8001DE20`, 30 instructions).
 use super::integer_repair_support::{edit, view, IDENT};
 use super::pattern_repairs::{finditer, group, re};
-use super::{cs, RustRepairMeta};
+use super::{cs, escape, RustRepairMeta};
 
 pub const REPAIR_META: RustRepairMeta = RustRepairMeta {
     module: "call_drop_trailing_mult_hi_arg",
@@ -82,6 +82,13 @@ fn close_paren(text: &[char], at: usize) -> Option<usize> {
     None
 }
 
+/// `x`, `s.x` or `p->x`.
+fn is_path(word: &str) -> bool {
+    word.replace("->", ".").split('.').all(|p| {
+        !p.starts_with(|c: char| c.is_ascii_digit()) && !p.is_empty() && p.chars().all(|c| c.is_alphanumeric() || c == '_')
+    })
+}
+
 /// `x % 100`'s unused high half and quotient read back as arguments of the next call
 /// (`f(v / 100, MULTU_HI(v, 0x51EB851F))`): the call without them. With it, the `>> 5` m2c left on the value the
 /// remainder is taken of (`v = (u32) g() >> 5; .. v % 100`), which is the multiply's own shift.
@@ -126,7 +133,9 @@ fn leaked(source: &[char], name: &[char]) -> Vec<Vec<char>> {
         for &(a, z) in &args[keep..] {
             let text = to_string(&clean[a..z]);
             let first = text.split(|c: char| c == '/' || c == '(' || c == ',').map(str::trim).find(|w| !w.is_empty() && !w.starts_with("MULT"));
-            if let Some(word) = first {
+            // The word goes into patterns: a name or a member path, never a piece of an expression (a cast's
+            // `s16) M2C_FIELD` left a bracket open and the panic lost every child of this repair).
+            if let Some(word) = first.filter(|w| is_path(w)) {
                 dividends.push(word.to_string());
             }
         }
@@ -150,6 +159,7 @@ fn leaked(source: &[char], name: &[char]) -> Vec<Vec<char>> {
     let mut out = vec![];
     for v in &dividends {
         let Some(part) = view(&dropped, name) else { break };
+        let v = &to_string(&escape(&cs(v)));
         let shifted = re(&format!(r"\b{v}\s*=\s*([^;\n]*?)\s*>>\s*(?:0x[0-9A-Fa-f]+|[0-9]+)\s*;"));
         let Some(m) = finditer(&shifted, &part.clean, part.opening, part.end).into_iter().next() else { continue };
         // Read only as the value divided.
@@ -191,6 +201,13 @@ mod tests {
         assert!(res.iter().any(|s| s.contains("v = ((u32) (g()));") && s.contains("h(g() % 360);")), "{res:?}");
         let plain = cs("void func(s32 a) {\n    h(a / 100);\n}\n");
         assert!(variants(&plain, &cs("func")).is_empty());
+    }
+
+    #[test]
+    fn a_dropped_cast_expression_is_not_a_dividend() {
+        let src = cs("void func(s16 *p) {\n    h(MULTU_HI((s16) p[1], 0x51EB851F));\n}\n");
+        let res = variants(&src, &cs("func"));
+        assert!(res.iter().any(|(_, t)| to_string(t).contains("h();")), "{:?}", res.len());
     }
 
     #[test]
