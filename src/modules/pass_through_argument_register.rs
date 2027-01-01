@@ -52,7 +52,7 @@ pub fn variants(source: &[char], name: &[char]) -> Vec<(Text, Text)> {
                 continue;
             }
             // a parameter nothing reads already sits in that register
-            let idle = pieces.get(position).and_then(|p| p.rsplit([' ', '*']).next()).is_some_and(|n| re(&format!(r"(?<![\w.>]){n}\b")).find_all(body).is_empty());
+            let idle = pieces.get(position).and_then(|p| p.rsplit([' ', '*']).next()).filter(|n| n.chars().all(|c| c.is_alphanumeric() || c == '_')).is_some_and(|n| re(&format!(r"(?<![\w.>]){n}\b")).find_all(body).is_empty());
             let mut variants = vec![(new.clone(), false)];
             if idle {
                 variants.push((pieces[position].rsplit([' ', '*']).next().unwrap_or("").to_string(), true));
@@ -100,5 +100,12 @@ mod tests {
     fn the_parameter_passes_through() {
         let out = variants(&cs("s32 g(void *, s16);\ns32 f(void *a, s16 b, f32 unused_parameter, s32 c) {\n    return g(a, b);\n}\n"), &cs("f"));
         assert_eq!(out[0].1.iter().collect::<String>(), "s32 g(void *, s16, s16 *);\ns32 f(void *a, s16 b, s16 *arg2_passed, s32 c) {\n    return g(a, b, arg2_passed);\n}\n");
+    }
+
+    #[test]
+    fn an_array_parameter_is_not_a_name() {
+        // `arg2[]` in a pattern is an unclosed class, which panicked
+        let src = cs("s32 g(s32);\ns32 f(s32 arg0, f32 arg1, s32 arg2[]) {\n    return g(arg0);\n}\n");
+        variants(&src, &cs("f"));
     }
 }

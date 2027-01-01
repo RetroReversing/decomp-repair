@@ -54,7 +54,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
         }
         let held = format!("addiu {register}, {register}, %lo(");
         let Some(symbol) = lines.iter().find_map(|l| l.strip_prefix(&held)).map(|s| s.trim_end_matches(')').to_string()) else { continue };
-        if !reads.iter().any(|r| r.0 == symbol && r.1 == kind) {
+        // Only a plain name can be the `&symbol` the pattern looks for: `%lo(D_80100000 + (0x10 & 0xFFFF))` left a
+        // bracket open and panicked.
+        let plain = !symbol.is_empty() && symbol.chars().all(|c| c.is_alphanumeric() || c == '_');
+        if plain && !reads.iter().any(|r| r.0 == symbol && r.1 == kind) {
             reads.push((symbol, kind));
         }
     }
@@ -91,5 +94,11 @@ mod tests {
         let asm = cs("lui $s0, %hi(D_1)\naddiu $s0, $s0, %lo(D_1)\nlhu $v0, 0x0($s0)\nlui $v0, %hi(G)\n");
         let out = variants(&cs("void f(void) {\n    u16 *p;\n\n    p = &D_1;\n    if (x == 1) {\n        g();\n    }\n}\n"), &cs("f"), &asm);
         assert!(out[0].1.iter().collect::<String>().contains("if (x == 1) {\n        (void)*(volatile u16 *)p;\n"), "{}", out.len());
+    }
+
+    #[test]
+    fn a_symbol_with_an_offset_is_left_alone() {
+        let asm = cs("addiu $s0, $s0, %lo(D_1 + (0x10 & 0xFFFF))\nlhu $v0, 0x0($s0)\nlui $v0, %hi(G)\n");
+        assert!(variants(&cs("void f(void) {\n    p = &D_1;\n    if (x) {\n        g();\n    }\n}\n"), &cs("f"), &asm).is_empty());
     }
 }

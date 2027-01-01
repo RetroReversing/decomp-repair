@@ -286,6 +286,10 @@ fn plus_terms(expr: &[char]) -> Option<Vec<(usize, usize)>> {
 
 /// What a name is declared as: its type word and how many `*` or `[` it carries, when every declaration agrees.
 fn declared(clean: &[char], name: &str) -> Option<(String, usize)> {
+    // `&sp40[0]` asks about `sp40[0]`: in a pattern the brackets are a class, which found `sp400`'s declaration
+    if !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
     let rx = re(&format!(
         r"(?m)(?:^|[;{{}}(,])[ \t]*(?:(?:static|extern|volatile|register|const|struct|union|unsigned|signed)[ \t]+)*([A-Za-z_]\w*)(?:[ \t]+|(?=\*))(?:\**[ \t]*[A-Za-z_]\w*[ \t]*(?:\[\w*\])?[ \t]*,[ \t]*)*((?:\*[ \t]*)*)\b{name}\b[ \t]*(?=([;,=)\[(]))"
     ));
@@ -744,5 +748,10 @@ void f(u16 i, u16 packed, s32 selector) {
         let src = "void f(s32 p, s32 q) {\n    s32 a;\n    if (p)\n        a = p + q;\n    g(a);\n}\n";
         let out = run(src, "sum_compound_steps");
         assert_eq!(out, [src.replace("a = p + q;", "{ a = p;\n        a += q; }")]);
+    }
+
+    #[test]
+    fn an_element_is_not_declared_by_a_longer_name() {
+        assert_eq!(declared(&cs("void f(void) {\n    s32 sp400;\n}\n"), "sp40[0]"), None);
     }
 }

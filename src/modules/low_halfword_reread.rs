@@ -68,6 +68,10 @@ pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Vec<(Text, Text
             let mut child = out[i].1.clone();
             let line: String = body[at..].iter().take_while(|&&c| c != '\n').collect();
             let local = line.trim().trim_start_matches("u8 ").trim_end_matches(';');
+            // (code after the declaration on the same line is no name, and an unclosed call there panicked)
+            if !local.chars().all(|c| c.is_alphanumeric() || c == '_') {
+                continue;
+            }
             if re(&format!(r"(?<![\w.>]){local} = [^;\n]* \* 2[^\n]*;")).find_all(body).is_empty() {
                 continue;
             }
@@ -96,5 +100,11 @@ mod tests {
     fn the_stored_value_reads_the_half() {
         let out = variants(&cs("void f(O *o) {\n    c = (o->x4 * 2 > 0x80) ? 0x80 : o->x4 * 2;\n}\n"), &cs("f"), &cs("lhu $v0, 6($s0)\n"));
         assert_eq!(out[0].1.iter().collect::<String>(), "void f(O *o) {\n    c = (o->x4 * 2 > 0x80) ? 0x80 : (u16)o->x4 * 2;\n}\n");
+    }
+
+    #[test]
+    fn code_after_a_declaration_is_no_name() {
+        let src = cs("void f(O *o) {\n    u8 a; g(o->x4 * 2,\n        1);\n}\n");
+        assert!(!variants(&src, &cs("f"), &cs("lhu $v0, 6($s0)\n")).is_empty());
     }
 }
