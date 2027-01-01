@@ -213,7 +213,7 @@ pub fn problems(rule: &Json) -> Vec<String> {
 }
 
 fn gate_problems(entry: Option<&Json>) -> Vec<String> {
-    let bad = || vec!["each \"gate\" entry must be {\"asm_has\": [instruction, ...]} or {\"not_one_branch_per_condition\": true}".to_string()];
+    let bad = || vec!["each \"gate\" entry must be {\"asm_has\": [instruction, ...]}".to_string()];
     let Some(entry @ Json::Object(_)) = entry else { return bad() };
     if keys(entry) == BTreeSet::from(["not_one_branch_per_condition"]) {
         return if entry.get("not_one_branch_per_condition") == Some(&Json::Bool(true)) { vec![] } else { bad() };
