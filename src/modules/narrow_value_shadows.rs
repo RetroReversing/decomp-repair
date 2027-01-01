@@ -344,7 +344,32 @@ fn address_use(body: &[char], n: &str) -> bool {
     pat(&through, 0).search(body, 0).is_some()
 }
 
-fn retype_children(source: &[char], clean: &[char], opening: usize, end: usize) -> Vec<(Text, Text)> {
+/// The narrow types the target ever truncates a register to (`u16`, `s16`).
+fn truncated_kinds(asm: &[char]) -> (bool, bool) {
+    let has = |p: &str| pat(p, 0).search(asm, 0).is_some();
+    let mask = has(r"\bandi\s+\$\w+,\s*\$\w+,\s*(?:0[xX][Ff]{4}|65535)\b");
+    let extend = has(r"\bsll\s+\$\w+,\s*\$\w+,\s*(?:16|0x10)\b") && has(r"\bsra\s+\$\w+,\s*\$\w+,\s*(?:16|0x10)\b");
+    (mask, extend)
+}
+
+/// Whether an assigned value shows it can be wider than 16 bits: read through a 32-bit integer pointer, shifted left, or
+/// built with a constant above `0xFFFF`. A halfword holds such a value only where the program truncates it.
+fn wider_than_a_halfword(value: &[char]) -> bool {
+    let has = |p: &str| pat(p, 0).search(value, 0).is_some();
+    let word_load = has(r"\bM2C_FIELD\s*\([^;]*?,\s*[su]32\s*\*\s*,|\*\s*\(\s*[su]32\s*\*\s*\)") && !has(r"\b[su](?:8|16)\s*\*");
+    let constant = pat(r"\b(?:0[xX][0-9A-Fa-f]+|[1-9]\d*)", 0).find_all(value).iter().any(|m| {
+        let number: String = value[m[0].unwrap()..m[1].unwrap()].iter().collect();
+        let parsed = match number.strip_prefix("0x").or_else(|| number.strip_prefix("0X")) {
+            Some(hex) => u64::from_str_radix(hex, 16),
+            None => number.parse(),
+        };
+        parsed.map_or(true, |n| n > 0xFFFF)
+    });
+    word_load || constant || has(r"<<")
+}
+
+fn retype_children(source: &[char], clean: &[char], opening: usize, end: usize, asm: &[char]) -> Vec<(Text, Text)> {
+    let (mask, extend) = truncated_kinds(asm);
     let mut decls: Vec<(Text, Caps)> = vec![];
     for m in finditer(&declaration(), clean, opening, end) {
         if is_wide(&st(strip(g(clean, &m, 2).unwrap()))) {
@@ -383,8 +408,13 @@ fn retype_children(source: &[char], clean: &[char], opening: usize, end: usize) 
         if address_use(body, &n) {
             continue;
         }
-        let mut kinds = vec!["u16"];
-        if pat(r"\(\s*s16\s*\)", 0).search(body, 0).is_some() {
+        // Halving a value that is wider writes another program, unless the target truncates to that type somewhere.
+        let wide = assigned.iter().any(|a| wider_than_a_halfword(a));
+        let mut kinds = vec![];
+        if mask || !wide {
+            kinds.push("u16");
+        }
+        if (extend || !wide) && pat(r"\(\s*s16\s*\)", 0).search(body, 0).is_some() {
             kinds.push("s16");
         }
         for kind in kinds {
@@ -434,8 +464,8 @@ fn chain_children(source: &[char], clean: &[char], opening: usize, end: usize) -
     Some(out)
 }
 
-/// `variants(source, name)`.
-pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
+/// `variants(source, name, asm)`.
+pub fn variants(source: &[char], name: &[char], asm: &[char]) -> Option<Vec<(Text, Text)>> {
     let Some(span) = csource::find(source, name) else { return Some(vec![]) };
     let clean = csource::blank(source);
     let Some(opening) = clean[span.0..span.1].iter().position(|&c| c == '{').map(|p| p + span.0) else { return Some(vec![]) };
@@ -444,7 +474,7 @@ pub fn variants(source: &[char], name: &[char]) -> Option<Vec<(Text, Text)>> {
     out.extend(cast_children(source, &clean, opening, end)?);
     out.extend(arm_children(source, &clean, opening, end)?);
     out.extend(counter_children(source, &clean, opening, end));
-    out.extend(retype_children(source, &clean, opening, end));
+    out.extend(retype_children(source, &clean, opening, end, asm));
     out.extend(chain_children(source, &clean, opening, end)?);
     out.extend(widen_children(source, &clean, opening, end));
     out.truncate(MAX_CHILDREN);
@@ -455,7 +485,8 @@ pub fn dispatch(name: &str, a: &[&str]) -> Option<String> {
     use super::fmt::*;
     match name {
         "narrow_value_shadows.variants" => {
-            Some(variants(&text(a[0]), &text(a[1])).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
+            let asm = text(a.get(2).copied().unwrap_or("u:"));
+            Some(variants(&text(a[0]), &text(a[1]), &asm).map_or("ni".into(), |r| list(&r, |(f, t)| tuple(&[s(f), s(t)]))))
         }
         _ => None,
     }
@@ -468,7 +499,7 @@ mod tests {
     fn retyped(source: &str) -> usize {
         let t: Vec<char> = source.chars().collect();
         let open = t.iter().position(|&c| c == '{').unwrap();
-        retype_children(&t, &t, open, t.len()).len()
+        retype_children(&t, &t, open, t.len(), &[]).len()
     }
 
     #[test]
@@ -478,6 +509,25 @@ mod tests {
         assert_eq!(retyped(&body("h(a * v);")), 1);
         for use_ in ["h(*(s32 *)((s8 *)v + 4));", "h(*(s32 *) v);", "h(v[1]);", "h(v->x);", "h(*v);", "x = *v;", "h(M2C_FIELD(v, s32 *, 4));"] {
             assert_eq!(retyped(&body(use_)), 0, "{use_}");
+        }
+    }
+
+    #[test]
+    fn a_wider_value_is_narrowed_only_where_the_target_truncates() {
+        let kinds = |value: &str, asm: &str| {
+            let t = cs(&format!("void f(s32 a, void *p) {{\n    s32 v;\n    v = {value};\n    g(v);\n    g((s16) v);\n}}\n"));
+            let found = retype_children(&t, &t, t.iter().position(|&c| c == '{').unwrap(), t.len(), &cs(asm));
+            found.iter().map(|(_, c)| c.iter().collect::<String>().split("    ").nth(1).unwrap_or("").trim_end().to_string()).collect::<Vec<_>>()
+        };
+        // nothing says the value is wide
+        for value in ["a + 4", "M2C_FIELD(p, u16 *, 0x1A) + 1", "*(u16 *)((s8 *)p + 4) - 30"] {
+            assert_eq!(kinds(value, ""), ["u16 v;", "s16 v;"], "{value}");
+        }
+        for value in ["M2C_FIELD(p, s32 *, 0x20) + 0", "*(u32 *)p + 1", "a << 12", "a + 0x10000"] {
+            assert!(kinds(value, "").is_empty(), "{value}");
+            assert!(kinds(value, "andi $v0, $v0, 0xFF\nsll $v0, $v0, 16\n").is_empty(), "{value}");
+            assert_eq!(kinds(value, "/* 0 80001000 3042FFFF */  andi       $v0, $v0, 0xFFFF\n"), ["u16 v;"], "{value}");
+            assert_eq!(kinds(value, "sll $v0, $a0, 16\nsra $v0, $v0, 16\n"), ["s16 v;"], "{value}");
         }
     }
 }
