@@ -105,8 +105,19 @@ impl Emit<'_> {
         let (base, mut rest) = split(l, self.cx, self.counters)?;
         let t = self.layout.typed.get(&key(&base, self.cx))?;
         rest.c += t.shift;
-        let on = if t.loaded { cast(t.ty.clone(), self.expr(base, Use::Read)) } else { id(&t.name) };
+        let on = if t.loaded { cast(t.ty.clone(), self.pointer(base)) } else { id(&t.name) };
         Some((t, rest, on))
+    }
+    /// A base read from memory, written inside the cast to its record. One that the linear form cannot take apart,
+    /// `(s32 *) a` of a float, is its own base: asked again as an address it finds itself without end, and the stack
+    /// overflow ends the process. Only what it is made of is rewritten.
+    fn pointer(&self, base: E) -> E {
+        let sum = matches!(&base, E::Cast(..) | E::Bin("+" | "-", ..) | E::Un("&", _));
+        if sum && self.cx.lin(&base) == Lin::atom(base.clone()) {
+            map_kids(base, &mut |k| self.expr(k, Use::Read))
+        } else {
+            self.expr(base, Use::Read)
+        }
     }
     /// `p = (T *) ((s8 *) p + 8)` for a pointer to 8-byte records: `p++`.
     fn stepped(&self, e: &E) -> Option<E> {
@@ -4601,6 +4612,15 @@ mod tests {
     fn made(source: &str, asm: &str) -> String {
         let source: Vec<char> = source.chars().collect();
         forms(&source, "func_1", &[], asm, &[Options::default()]).iter().map(|t| t.iter().collect::<String>()).collect()
+    }
+
+    /// The linear form cannot take a cast of a float to a pointer apart, so `(s32 *) a` is its own base. Writing it
+    /// inside its record asked for it as an address again, without end: a stack overflow, which ends the process.
+    #[test]
+    fn a_float_used_as_a_pointer_does_not_recurse() {
+        for (params, read) in [("f32 a", "*(s32 *) a"), ("f32 a", "*(s32 *) ((s8 *) a + 8)"), ("f32 a, s32 *q", "*(s32 *) ((s32 *) q + a)"), ("f32 a", "*(s32 *) &*(s32 *) a")] {
+            made(&format!("f32 func_1({params}) {{\n    if ({read} < 0) {{\n        return -a;\n    }}\n    return a;\n}}\n"), "");
+        }
     }
 
     #[test]
