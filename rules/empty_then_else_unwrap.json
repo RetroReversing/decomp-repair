@@ -1,12 +1,17 @@
 {
   "schema": 1,
   "id": "empty_then_else_unwrap",
-  "description": "Unwraps an `if (cond) { } else { body }` whose `then` arm is empty into the `else` body. Twin fitting (and manual edits) can delete the statements in a `then` arm and leave an empty `if (...) { } else { ... }` wrapper behind; when the target executes the `else` body unconditionally, removing the wrapper drops the dead branch instructions. Case: `func_801D0C74` in `tarzan` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 301 insns), fitted from `updateEnemyBurstAi`: 400 -> 0.",
+  "description": "Unwraps an `if (cond) { } else { body }` whose `then` arm is empty into the `else` body. Twin fitting (and manual edits) can delete the statements in a `then` arm and leave an empty `if (...) { } else { ... }` wrapper behind; when the target executes the `else` body unconditionally, removing the wrapper drops the dead branch instructions. Declined where the target has exactly as many conditional branches as the body states conditions: each has its branch there, and dropping one writes another program. Case: `func_801D0C74` in `tarzan` (gcc-2.7.2-kmc -G0 -mips3 -mgp32 -mfp32 -O2, 301 insns), fitted from `updateEnemyBurstAi`: 400 -> 0.",
   "families": [
     "empty_then_else_unwrap",
     "empty_then_else_unwrap_one"
   ],
   "order": 95,
+  "gate": [
+    {
+      "not_one_branch_per_condition": true
+    }
+  ],
   "sites": [
     {
       "match": "^(?P<lead>[ \\t]*)if\\s*(?P<cond>@PARENS@)\\s*\\{\\s*\\}\\s*else\\s*\\{[ \\t]*\\n(?P<body>@BODY@)\\n[ \\t]*\\}",

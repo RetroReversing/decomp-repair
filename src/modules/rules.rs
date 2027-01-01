@@ -248,6 +248,37 @@ pub fn asm_has(asm: &[char], wanted: &[AsmItem]) -> bool {
     })
 }
 
+/// Whether the target's conditional branches and the conditions `body` (blanked of comments and strings) states differ in
+/// number. A rule that drops a condition declines where they are as many: each condition has its branch, and one of them
+/// would be left without. Fewer branches say a condition is not tested; more say the C is not yet the whole structure, so
+/// the count proves nothing. A trap's own branch (a `break` within two instructions, as after a division) is no
+/// condition's. Without instructions there is nothing to say either way.
+fn not_one_branch_per_condition(asm: &[char], body: &[char]) -> bool {
+    let lines = crate::index::cached(asm, "rules.asm_instructions", || std::rc::Rc::new(asm_instructions(asm)));
+    let text = |op: &[char]| op.iter().collect::<String>();
+    let conditional = |op: &str| {
+        let op = op.strip_suffix('l').unwrap_or(op);
+        matches!(op, "beq" | "bne" | "beqz" | "bnez" | "blez" | "bgtz" | "bltz" | "bgez" | "bc1t" | "bc1f")
+    };
+    let branches = (0..lines.len())
+        .filter(|&i| {
+            let (op, args) = &lines[i];
+            let always = text(op).starts_with("beq") && args.len() > 2 && text(&args[0]) == "$zero" && text(&args[1]) == "$zero";
+            conditional(&text(op)) && !always && !lines[i + 1..].iter().take(2).any(|l| text(&l.0) == "break")
+        })
+        .count();
+    !lines.is_empty() && branches != conditions(body)
+}
+
+/// The conditions a body states: each `if`, `while`, `for` with a test, `case`, `?`, and `&` `&` or `||`.
+fn conditions(body: &[char]) -> usize {
+    let text: String = body.iter().collect();
+    let count = |pattern: &str| re(pattern).find_all(body).len();
+    let stated = count(r"\bif\s*\(") + count(r"\bfor\s*\([^;()]*(?:\([^;]*\))?[^;()]*;(?!\s*;)") + count(r"\bcase\b") + text.matches('?').count();
+    let loops = count(r"\bwhile\s*\(").saturating_sub(count(r"\bwhile\s*\(\s*0\s*\)"));
+    stated + loops + text.matches("&&").count() + text.matches("||").count()
+}
+
 /// Each instruction of a listing, as `asm_has` compares it: the mnemonic and the operands.
 fn asm_instructions(asm: &[char]) -> Vec<(Text, Vec<Text>)> {
     // A listing line is splat's `/* offset address word */ op args` or, as the app's `get_assembly` gives it, `op args`
@@ -1191,6 +1222,8 @@ fn row_declaration(clean: &[char], header: &[char], top: usize, name: &[char], r
 #[derive(Clone, Debug)]
 pub struct RuleSpec {
     pub gate: Vec<Vec<AsmItem>>,
+    /// The gate `not_one_branch_per_condition`: the target does not branch exactly once for each condition of the body.
+    pub condition_without_branch: bool,
     pub sites: Vec<SiteSpec>,
     pub prepend: Option<(Text, Text)>,
     pub all_family: Text,
@@ -3627,6 +3660,9 @@ fn apply_within(rule: &RuleSpec, source: &[char], name: &[char], asm: &[char], h
     if part.end - part.opening > MAX_BODY {
         return Some(vec![]);
     }
+    if rule.condition_without_branch && !not_one_branch_per_condition(asm, slice(&part.clean, part.opening, part.end)) {
+        return Some(vec![]);
+    }
     let top = find(source, name)?.0;
     let top = source[..top.min(source.len())].iter().rposition(|&c| c == '\n').map_or(0, |p| p + 1);
     let asks_asm = rule.sites.iter().any(|s| s.guards.iter().any(|g| g.asm.is_some()));
@@ -4590,6 +4626,7 @@ fn spec_from(a: &[&str]) -> RuleSpec {
     use super::fmt::*;
     RuleSpec {
         gate: items(a[0]).into_iter().map(asm_items).collect(),
+        condition_without_branch: false,
         sites: items(a[1])
             .into_iter()
             .map(|site| {
